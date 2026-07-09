@@ -206,6 +206,7 @@ const Dashboard = () => {
               <LogIn className="size-4" />
             </button>
             <button onClick={()=> navigate("/user-dashboard")}>user side</button>
+            <button onClick={()=> navigate("//admin-dashboard")}>admin side</button>
           </div>
 
           <button

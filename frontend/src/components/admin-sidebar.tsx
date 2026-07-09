@@ -62,7 +62,7 @@ const data = {
   navMain: [
     {
       title: "Dasboard",
-      url: "/user-dashboard",
+      url: "/admin-dashboard",
       icon: <HugeiconsIcon icon={ComputerTerminalIcon} strokeWidth={2} />,
       // isActive: true,
       // items: [
@@ -81,8 +81,8 @@ const data = {
       // ],
     },
     {
-      title: "Request Stock",
-      url: "/user-requeststock",
+      title: "Inventery",
+      url: "/admin-inventry",
       icon: <HugeiconsIcon icon={RoboticIcon} strokeWidth={2} />,
       //   items: [
       //     {
@@ -100,8 +100,8 @@ const data = {
       //   ],
     },
     {
-      title: "Record Sales",
-      url: "/user-recordsale",
+      title: "Requests",
+      url: "/admin-requests",
       icon: <HugeiconsIcon icon={BookOpen02Icon} strokeWidth={2} />,
       // items: [
       //   {
@@ -123,7 +123,53 @@ const data = {
       // ],
     },
     {
-      title: "My Bill",
+      title: "Orders",
+      url: "/user-mybill",
+      icon: <HugeiconsIcon icon={Settings05Icon} strokeWidth={2} />,
+      // items: [
+      //   {
+      //     title: "General",
+      //     url: "#",
+      //   },
+      //   {
+      //     title: "Team",
+      //     url: "#",
+      //   },
+      //   {
+      //     title: "Billing",
+      //     url: "#",
+      //   },
+      //   {
+      //     title: "Limits",
+      //     url: "#",
+      //   },
+      // ],
+    },
+     {
+      title: "Reports",
+      url: "/admin-orders",
+      icon: <HugeiconsIcon icon={Settings05Icon} strokeWidth={2} />,
+      // items: [
+      //   {
+      //     title: "General",
+      //     url: "#",
+      //   },
+      //   {
+      //     title: "Team",
+      //     url: "#",
+      //   },
+      //   {
+      //     title: "Billing",
+      //     url: "#",
+      //   },
+      //   {
+      //     title: "Limits",
+      //     url: "#",
+      //   },
+      // ],
+    },
+     {
+      title: "Stores",
       url: "/user-mybill",
       icon: <HugeiconsIcon icon={Settings05Icon} strokeWidth={2} />,
       // items: [
