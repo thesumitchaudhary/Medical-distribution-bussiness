@@ -1,3 +1,4 @@
+import React, { useState, useEffect } from "react";
 import { AdminAppSidebar } from "@/components/admin-sidebar";
 import {
   Breadcrumb,
@@ -13,8 +14,27 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
+import { Sun, Moon } from "lucide-react";
+
+type Theme = "dark" | "light";
 
 export default function Page() {
+    const [theme, setTheme] = useState<Theme>(() => {
+      return localStorage.getItem("theme") === "dark" ? "dark" : "light";
+    });
+  
+    const isDark = theme === "dark";
+  
+    const toggleTheme = () => {
+      setTheme((currentTheme) => (currentTheme === "dark" ? "light" : "dark"));
+    };
+  
+    useEffect(() => {
+      localStorage.setItem("theme", theme);
+      document.documentElement.classList.toggle("dark", isDark);
+    }, [isDark, theme]);
+  
+    const subtleBorder = isDark ? "border-white/10" : "border-slate-200";
   return (
     <SidebarProvider>
       <AdminAppSidebar />
@@ -34,6 +54,28 @@ export default function Page() {
                 <BreadcrumbSeparator className="hidden md:block" />
                 <BreadcrumbItem>
                   <BreadcrumbPage>Dashboard</BreadcrumbPage>
+                </BreadcrumbItem>
+                 <BreadcrumbItem>
+                  <BreadcrumbPage>
+                    <button
+                      type="button"
+                      aria-label="Toggle theme"
+                      aria-pressed={isDark}
+                      className={`grid size-10 place-items-center rounded-lg border ${subtleBorder} transition ${
+                        isDark
+                          ? "bg-white/5 text-[#72e3ad] hover:bg-white/10"
+                          : "bg-white text-slate-800 hover:bg-slate-100"
+                      }`}
+                      onClick={toggleTheme}
+                    >
+                      {" "}
+                      {isDark ? (
+                        <Sun className="size-5" />
+                      ) : (
+                        <Moon className="size-5" />
+                      )}
+                    </button>
+                  </BreadcrumbPage>
                 </BreadcrumbItem>
               </BreadcrumbList>
             </Breadcrumb>
