@@ -12,6 +12,8 @@ import AdminDashboard from "../pages/admin-side/admin-dashboard";
 import AdminInvertery from "../pages/admin-side/admin-inventery";
 import AdminRequests from "../pages/admin-side/admin-request";
 import AdminOrders from "../pages/admin-side/admin-orders";
+import AdminReports from "../pages/admin-side/admin-reports";
+import AdminStore from "../pages/admin-side/admin-store";
 
 const Allroute = () => {
   return (
@@ -31,6 +33,8 @@ const Allroute = () => {
           <Route path="/admin-inventry" element={<AdminInvertery />} />
           <Route path="/admin-requests" element={<AdminRequests />} />
           <Route path="/admin-orders" element={<AdminOrders />} />
+          <Route path="/admin-reports" element={<AdminReports />} />
+          <Route path="/admin-store" element={<AdminStore />} />
         </Routes>
       </BrowserRouter>
     </>

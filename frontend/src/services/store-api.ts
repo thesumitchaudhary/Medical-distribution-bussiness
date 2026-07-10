@@ -10,6 +10,8 @@ export type RegisterStoreParams = {
   confirmedPassword: string;
 };
 
+export type LoginStoreParams = Pick<RegisterStoreParams, "email" | "password">;
+
 export type StoreResponse = {
   id: string;
   storeName: string | null;
@@ -29,27 +31,19 @@ export type CreateStoreResponse =
       message: string;
     };
 
-export const registerStore = async ({
-  storeName,
-  personName,
-  contact,
-  email,
-  password,
-  confirmedPassword,
-}: RegisterStoreParams): Promise<CreateStoreResponse> => {
+type StoreApiPath = "/create-store" | "/login";
+
+const postStoreApi = async <TResponse, TPayload>(
+  path: StoreApiPath,
+  payload: TPayload,
+  failureLabel: string,
+): Promise<TResponse> => {
   try {
-    return await api.post<CreateStoreResponse>("/create-store", {
-      storeName,
-      personName,
-      contact,
-      email,
-      password,
-      confirmedPassword,
-    });
+    return await api.post<TResponse>(path, payload);
   } catch (error) {
     const response = axios.isAxiosError(error) ? error.response : undefined;
 
-    console.log("Store Registration Failed: ", {
+    console.log(failureLabel, {
       message: error instanceof Error ? error.message : "Unknown error",
       status: response?.status,
       data: response?.data,
@@ -59,4 +53,24 @@ export const registerStore = async ({
   }
 };
 
+export const registerStore = async (
+  params: RegisterStoreParams,
+): Promise<CreateStoreResponse> =>
+  postStoreApi<CreateStoreResponse, RegisterStoreParams>(
+    "/create-store",
+    params,
+    "Store registration failed:",
+  );
+
+export const loginStore = async ({
+  email,
+  password,
+}: LoginStoreParams): Promise<CreateStoreResponse> =>
+  postStoreApi<CreateStoreResponse, LoginStoreParams>(
+    "/login",
+    { email, password },
+    "Store login failed:",
+  );
+
 export const RegisterStore = registerStore;
+export const LoginStore = loginStore;

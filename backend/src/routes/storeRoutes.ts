@@ -223,7 +223,7 @@ router.post<Record<string, never>, AuthResponse, LoginRequestBody>(
         message: "Login successful",
         data: {
           id: user.id,
-          storeName: user.storeName,
+          storeName: user.storeName,  
           personName: user.personName,
           contact: user.contact,
           email: user.email,

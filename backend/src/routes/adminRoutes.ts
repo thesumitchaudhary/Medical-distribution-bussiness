@@ -3,7 +3,6 @@ import type { Request, Response } from "express";
 import bcrypt from "bcrypt";
 import { Prisma as prisma } from "../libs/prisma.ts";
 import { SendverificationCode } from "../helper/sendVerificationMail.ts";
-import type { responseEncoding } from "axios";
 
 const router = express.Router();
 
@@ -14,22 +13,48 @@ type CreateAdminRequestBody = {
   confirmedPassword?: unknown;
 };
 
+type LoginRequestBody = {
+  email?: unknown;
+  password?: unknown;
+};
+
 type AdminResponse = {
   id: string;
   adminName: string;
   email: string;
 };
 
-type CreateAdminResponse =
+type ApiResponse<T> =
   | {
       success: true;
       message: string;
-      data: AdminResponse;
+      data: T;
     }
   | {
       success: false;
       message: string;
     };
+
+type CreateAdminResponse = ApiResponse<AdminResponse>;
+type LoginAdminResponse = ApiResponse<AdminResponse>;
+type UserRequestResponse = ApiResponse<never>;
+
+const sendSuccess = <T>(
+  res: Response<ApiResponse<T>>,
+  statusCode: number,
+  message: string,
+  data: T,
+): void => {
+  res.status(statusCode).json({ success: true, message, data });
+};
+
+const sendError = <T>(
+  res: Response<ApiResponse<T>>,
+  statusCode: number,
+  message: string,
+): void => {
+  res.status(statusCode).json({ success: false, message });
+};
 
 const toRequiredString = (value: unknown): string | null => {
   if (typeof value === "string" && value.trim().length > 0) {
@@ -70,16 +95,12 @@ router.post<Record<string, never>, CreateAdminResponse, CreateAdminRequestBody>(
         !isRequiredPassword(password) ||
         !isRequiredPassword(confirmedPassword)
       ) {
-        res
-          .status(400)
-          .json({ success: false, message: "All fields are mandatory" });
+        sendError(res, 400, "All fields are mandatory");
         return;
       }
 
       if (password !== confirmedPassword) {
-        res
-          .status(401)
-          .json({ success: false, message: "Passwords do not match" });
+        sendError(res, 401, "Passwords do not match");
         return;
       }
 
@@ -104,48 +125,76 @@ router.post<Record<string, never>, CreateAdminResponse, CreateAdminRequestBody>(
 
       await SendverificationCode(email, otp);
 
-      res.status(201).json({
-        success: true,
-        message: "Admin created successfully",
-        data: {
+      sendSuccess(res, 201, "Admin created successfully", {
           id: admin.id,
           adminName: admin.adminName,
           email: admin.email,
-        },
       });
     } catch (error) {
       if (isPrismaUniqueError(error)) {
-        res.status(409).json({
-          success: false,
-          message: "Admin name or email already exists",
-        });
+        sendError(res, 409, "Admin name or email already exists");
         return;
       }
 
       console.error("Create admin failed:", error);
-      res
-        .status(500)
-        .json({ success: false, message: "Internal Server Error" });
+      sendError(res, 500, "Internal Server Error");
     }
   },
 );
 
-router.post("/login", (req: Request, res: Response) => {
-  try {
-  
-    
-  } catch (error) {
-    if (isPrismaUniqueError(error)) {
-      res.status(409).json({
-        success: false,
-        message: "Admin name or Email already exists",
-      });
-      return;
-    }
+router.post<Record<string, never>, LoginAdminResponse, LoginRequestBody>(
+  "/login-admin",
+  async (
+    req: Request<Record<string, never>, LoginAdminResponse, LoginRequestBody>,
+    res: Response<LoginAdminResponse>,
+  ): Promise<void> => {
+    try {
+      const email = toRequiredString(req.body.email)?.toLowerCase() ?? null;
+      const { password } = req.body;
 
-    console.error("Login admin failed: ", error);
-    res.status(500).json({ success: false, message: "Internal Server Error" });
-  }
-});
+      if (!email || !isRequiredPassword(password)) {
+        sendError(res, 400, "All fields are mandatory");
+        return;
+      }
+
+      const admin = await prisma.adminRegi.findUnique({
+        where: {
+          email,
+        },
+      });
+
+      if (!admin) {
+        sendError(res, 404, "Admin not found");
+        return;
+      }
+
+      const isMatch = await bcrypt.compare(password, admin.password);
+
+      if (!isMatch) {
+        sendError(res, 401, "Invalid password");
+        return;
+      }
+
+      sendSuccess(res, 200, "Login successful", {
+        id: admin.id,
+        adminName: admin.adminName,
+        email: admin.email,
+      });
+    } catch (error) {
+      console.error("Login admin failed:", error);
+      sendError(res, 500, "Internal Server Error");
+    }
+  },
+);
+
+router.get<Record<string, never>, UserRequestResponse>(
+  "/user-request",
+  (
+    req: Request<Record<string, never>, UserRequestResponse>,
+    res: Response<UserRequestResponse>,
+  ): void => {
+    sendError(res, 501, "Not implemented");
+  },
+);
 
 export default router;

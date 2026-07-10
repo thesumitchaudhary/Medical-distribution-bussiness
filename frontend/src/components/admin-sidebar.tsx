@@ -124,29 +124,6 @@ const data = {
     },
     {
       title: "Orders",
-      url: "/user-mybill",
-      icon: <HugeiconsIcon icon={Settings05Icon} strokeWidth={2} />,
-      // items: [
-      //   {
-      //     title: "General",
-      //     url: "#",
-      //   },
-      //   {
-      //     title: "Team",
-      //     url: "#",
-      //   },
-      //   {
-      //     title: "Billing",
-      //     url: "#",
-      //   },
-      //   {
-      //     title: "Limits",
-      //     url: "#",
-      //   },
-      // ],
-    },
-     {
-      title: "Reports",
       url: "/admin-orders",
       icon: <HugeiconsIcon icon={Settings05Icon} strokeWidth={2} />,
       // items: [
@@ -169,8 +146,31 @@ const data = {
       // ],
     },
      {
+      title: "Reports",
+      url: "/admin-reports",
+      icon: <HugeiconsIcon icon={Settings05Icon} strokeWidth={2} />,
+      // items: [
+      //   {
+      //     title: "General",
+      //     url: "#",
+      //   },
+      //   {
+      //     title: "Team",
+      //     url: "#",
+      //   },
+      //   {
+      //     title: "Billing",
+      //     url: "#",
+      //   },
+      //   {
+      //     title: "Limits",
+      //     url: "#",
+      //   },
+      // ],
+    },
+     {
       title: "Stores",
-      url: "/user-mybill",
+      url: "/admin-store",
       icon: <HugeiconsIcon icon={Settings05Icon} strokeWidth={2} />,
       // items: [
       //   {

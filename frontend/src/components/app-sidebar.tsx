@@ -26,7 +26,7 @@ import {
   PieChartIcon,
   MapsIcon,
 } from "@hugeicons/core-free-icons";
-import { Package } from "lucide-react";
+import { Package, LayoutDashboard, Warehouse  } from "lucide-react";
 
 // This is sample data.
 const data = {
@@ -63,7 +63,7 @@ const data = {
     {
       title: "Dasboard",
       url: "/user-dashboard",
-      icon: <HugeiconsIcon icon={ComputerTerminalIcon} strokeWidth={2} />,
+      icon: <LayoutDashboard /> ,
       // isActive: true,
       // items: [
       //   {
@@ -83,7 +83,7 @@ const data = {
     {
       title: "Request Stock",
       url: "/user-requeststock",
-      icon: <HugeiconsIcon icon={RoboticIcon} strokeWidth={2} />,
+      icon: <Warehouse />,
       //   items: [
       //     {
       //       title: "Genesis",
