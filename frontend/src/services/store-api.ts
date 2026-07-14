@@ -31,6 +31,8 @@ export type CreateStoreResponse =
       message: string;
     };
 
+export type LoginStoreResponse = CreateStoreResponse;
+
 type StoreApiPath = "/create-store" | "/login";
 
 const postStoreApi = async <TResponse, TPayload>(
@@ -65,8 +67,8 @@ export const registerStore = async (
 export const loginStore = async ({
   email,
   password,
-}: LoginStoreParams): Promise<CreateStoreResponse> =>
-  postStoreApi<CreateStoreResponse, LoginStoreParams>(
+}: LoginStoreParams): Promise<LoginStoreResponse> =>
+  postStoreApi<LoginStoreResponse, LoginStoreParams>(
     "/login",
     { email, password },
     "Store login failed:",

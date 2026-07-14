@@ -13,6 +13,11 @@ export type LoginAdminParams = {
   password: string;
 };
 
+export type VerifyAdminOtpParams = {
+  email: string;
+  otp: string;
+};
+
 export type AdminResponse = {
   id: string;
   adminName: string;
@@ -32,8 +37,12 @@ export type ApiResponse<T> =
 
 export type CreateAdminResponse = ApiResponse<AdminResponse>;
 export type LoginAdminResponse = ApiResponse<AdminResponse>;
+export type VerifyAdminOtpResponse = ApiResponse<AdminResponse>;
 
-type AdminApiPath = "/admin/create-admin" | "/admin/login";
+type AdminApiPath =
+  | "/admin/create-admin"
+  | "/admin/login-admin"
+  | "/admin/verify-otp";
 
 const postAdminApi = async <TResponse, TPayload>(
   path: AdminApiPath,
@@ -69,10 +78,21 @@ export const loginAdmin = async ({
   password,
 }: LoginAdminParams): Promise<LoginAdminResponse> =>
   postAdminApi<LoginAdminResponse, LoginAdminParams>(
-    "/admin/login",
+    "/admin/login-admin",
     { email, password },
     "Admin login failed:",
   );
 
+export const verifyAdminOtp = async ({
+  email,
+  otp,
+}: VerifyAdminOtpParams): Promise<VerifyAdminOtpResponse> =>
+  postAdminApi<VerifyAdminOtpResponse, VerifyAdminOtpParams>(
+    "/admin/verify-otp",
+    { email, otp },
+    "Admin OTP verification failed:",
+  );
+
 export const RegisterAdmin = registerAdmin;
 export const LoginAdmin = loginAdmin;
+export const VerifyAdminOtp = verifyAdminOtp;

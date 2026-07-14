@@ -3,7 +3,6 @@
 import * as React from "react";
 
 import { NavMain } from "@/components/nav-main";
-import { NavProjects } from "@/components/nav-projects";
 import { NavUser } from "@/components/nav-user";
 import { TeamSwitcher } from "@/components/team-switcher";
 import {
@@ -61,7 +60,7 @@ const data = {
   ],
   navMain: [
     {
-      title: "Dasboard",
+      title: "Dashboard",
       url: "/admin-dashboard",
       icon: <HugeiconsIcon icon={ComputerTerminalIcon} strokeWidth={2} />,
       // isActive: true,
@@ -81,7 +80,7 @@ const data = {
       // ],
     },
     {
-      title: "Inventery",
+      title: "Inventory",
       url: "/admin-inventry",
       icon: <HugeiconsIcon icon={RoboticIcon} strokeWidth={2} />,
       //   items: [

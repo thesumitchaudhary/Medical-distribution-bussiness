@@ -18,6 +18,11 @@ type LoginRequestBody = {
   password?: unknown;
 };
 
+type VerifyAdminOtpRequestBody = {
+  email?: unknown;
+  otp?: unknown;
+};
+
 type AdminResponse = {
   id: string;
   adminName: string;
@@ -37,6 +42,7 @@ type ApiResponse<T> =
 
 type CreateAdminResponse = ApiResponse<AdminResponse>;
 type LoginAdminResponse = ApiResponse<AdminResponse>;
+type VerifyAdminOtpResponse = ApiResponse<AdminResponse>;
 type UserRequestResponse = ApiResponse<never>;
 
 const sendSuccess = <T>(
@@ -126,9 +132,9 @@ router.post<Record<string, never>, CreateAdminResponse, CreateAdminRequestBody>(
       await SendverificationCode(email, otp);
 
       sendSuccess(res, 201, "Admin created successfully", {
-          id: admin.id,
-          adminName: admin.adminName,
-          email: admin.email,
+        id: admin.id,
+        adminName: admin.adminName,
+        email: admin.email,
       });
     } catch (error) {
       if (isPrismaUniqueError(error)) {
@@ -137,6 +143,82 @@ router.post<Record<string, never>, CreateAdminResponse, CreateAdminRequestBody>(
       }
 
       console.error("Create admin failed:", error);
+      sendError(res, 500, "Internal Server Error");
+    }
+  },
+);
+
+router.post<
+  Record<string, never>,
+  VerifyAdminOtpResponse,
+  VerifyAdminOtpRequestBody
+>(
+  "/verify-otp",
+  async (
+    req: Request<
+      Record<string, never>,
+      VerifyAdminOtpResponse,
+      VerifyAdminOtpRequestBody
+    >,
+    res: Response<VerifyAdminOtpResponse>,
+  ): Promise<void> => {
+    try {
+      const email = toRequiredString(req.body.email)?.toLowerCase() ?? null;
+      const otp = toRequiredString(req.body.otp);
+
+      if (!email || !otp) {
+        sendError(res, 400, "Email and OTP are mandatory");
+        return;
+      }
+
+      const admin = await prisma.adminRegi.findUnique({
+        where: {
+          email,
+        },
+      });
+
+      if (!admin) {
+        sendError(res, 404, "Admin not found");
+        return;
+      }
+
+      const verificationOtp = await prisma.emailOTP.findFirst({
+        where: {
+          adminId: admin.id,
+          otp,
+          isUsed: false,
+        },
+        orderBy: {
+          createdAt: "desc",
+        },
+      });
+
+      if (!verificationOtp) {
+        sendError(res, 401, "Invalid OTP");
+        return;
+      }
+
+      if (verificationOtp.expiresAt < new Date()) {
+        sendError(res, 410, "OTP expired");
+        return;
+      }
+
+      await prisma.emailOTP.update({
+        where: {
+          id: verificationOtp.id,
+        },
+        data: {
+          isUsed: true,
+        },
+      });
+
+      sendSuccess(res, 200, "OTP verified successfully", {
+        id: admin.id,
+        adminName: admin.adminName,
+        email: admin.email,
+      });
+    } catch (error) {
+      console.error("Verify admin OTP failed:", error);
       sendError(res, 500, "Internal Server Error");
     }
   },

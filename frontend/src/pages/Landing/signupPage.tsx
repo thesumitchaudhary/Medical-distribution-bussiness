@@ -8,21 +8,29 @@ import {
   registerStart,
   registerSuccess,
 } from "../../features/auth/authSlice";
-import { RegisterStore, type RegisterStoreParams } from "../../services/store-api";
+import {
+  RegisterAdmin,
+  VerifyAdminOtp,
+  type RegisterAdminParams,
+  type VerifyAdminOtpParams,
+} from "../../services/admin-api";
 import type { AppDispatch } from "../../store/store";
+import { useNavigate } from "react-router-dom";
 
 const inputClass =
   "mt-2 h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-slate-950 focus:ring-4 focus:ring-slate-950/10";
 
 const labelClass = "text-sm font-semibold text-slate-800";
 
-type SignupFormFields = RegisterStoreParams;
+type SignupFormFields = RegisterAdminParams & VerifyAdminOtpParams;
 
 type SignupFormState = SignupFormFields & {
   showPassword: boolean;
   showConfirmPassword: boolean;
   isRegistered: boolean;
+  isVerified: boolean;
   errorMessage: string | null;
+  successMessage: string | null;
 };
 
 type SignupFormAction =
@@ -33,20 +41,22 @@ type SignupFormAction =
     }
   | { type: "togglePassword" }
   | { type: "toggleConfirmPassword" }
-  | { type: "registrationSucceeded" }
+  | { type: "registrationSucceeded"; message: string }
+  | { type: "otpVerified"; message: string }
   | { type: "registrationFailed"; message: string };
 
 const initialSignupFormState: SignupFormState = {
-  storeName: "",
-  personName: "",
-  contact: "",
+  adminName: "",
   email: "",
   password: "",
   confirmedPassword: "",
+  otp: "",
   showPassword: false,
   showConfirmPassword: false,
   isRegistered: false,
+  isVerified: false,
   errorMessage: null,
+  successMessage: null,
 };
 
 const signupFormReducer = (
@@ -54,13 +64,18 @@ const signupFormReducer = (
   action: SignupFormAction,
 ): SignupFormState => {
   switch (action.type) {
-    case "fieldChanged":
+    case "fieldChanged": {
+      const isOtpField = action.field === "otp";
+
       return {
         ...state,
         [action.field]: action.value,
-        isRegistered: false,
+        isRegistered: isOtpField ? state.isRegistered : false,
+        isVerified: false,
         errorMessage: null,
+        successMessage: isOtpField ? state.successMessage : null,
       };
+    }
     case "togglePassword":
       return {
         ...state,
@@ -75,20 +90,35 @@ const signupFormReducer = (
       return {
         ...state,
         isRegistered: true,
+        isVerified: false,
         errorMessage: null,
+        successMessage: action.message,
+      };
+    case "otpVerified":
+      return {
+        ...state,
+        isRegistered: true,
+        isVerified: true,
+        errorMessage: null,
+        successMessage: action.message,
       };
     case "registrationFailed":
       return {
         ...state,
-        isRegistered: false,
+        isRegistered: state.isRegistered,
+        isVerified: false,
         errorMessage: action.message,
+        successMessage: null,
       };
     default:
       return state;
   }
 };
 
-const getRegistrationErrorMessage = (error: unknown): string => {
+const getAdminErrorMessage = (
+  error: unknown,
+  fallbackMessage: string,
+): string => {
   if (axios.isAxiosError<{ message?: string }>(error)) {
     return error.response?.data?.message ?? error.message;
   }
@@ -97,7 +127,7 @@ const getRegistrationErrorMessage = (error: unknown): string => {
     return error.message;
   }
 
-  return "Store registration failed";
+  return fallbackMessage;
 };
 
 const SignupPage = () => {
@@ -107,15 +137,21 @@ const SignupPage = () => {
     initialSignupFormState,
   );
 
+  const navigate = useNavigate();
+
   const registerMutation = useMutation({
-    mutationFn: RegisterStore,
+    mutationFn: RegisterAdmin,
     onMutate: () => {
       dispatch(registerStart());
     },
     onSuccess: (response) => {
       if (response.success) {
-        dispatch(registerSuccess(response.data));
-        formDispatch({ type: "registrationSucceeded" });
+        dispatch(registerSuccess({ role: "admin", user: response.data }));
+        formDispatch({
+          type: "registrationSucceeded",
+          message:
+            "OTP sent to your email. Enter it below to verify your account.",
+        });
         return;
       }
 
@@ -123,7 +159,34 @@ const SignupPage = () => {
       formDispatch({ type: "registrationFailed", message: response.message });
     },
     onError: (error) => {
-      const message = getRegistrationErrorMessage(error);
+      const message = getAdminErrorMessage(error, "Admin registration failed");
+
+      dispatch(registerFailure(message));
+      formDispatch({ type: "registrationFailed", message });
+    },
+  });
+
+  const verifyOtpMutation = useMutation({
+    mutationFn: VerifyAdminOtp,
+    onMutate: () => {
+      dispatch(registerStart());
+    },
+    onSuccess: (response) => {
+      if (response.success) {
+        dispatch(registerSuccess({ role: "admin", user: response.data }));
+        formDispatch({
+          type: "otpVerified",
+          message: "OTP verified successfully.",
+        });
+        navigate("/user-dashboard");
+        return;
+      }
+
+      dispatch(registerFailure(response.message));
+      formDispatch({ type: "registrationFailed", message: response.message });
+    },
+    onError: (error) => {
+      const message = getAdminErrorMessage(error, "OTP verification failed");
 
       dispatch(registerFailure(message));
       formDispatch({ type: "registrationFailed", message });
@@ -143,6 +206,24 @@ const SignupPage = () => {
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
+    if (formState.isRegistered && !formState.isVerified) {
+      const otp = formState.otp.trim();
+
+      if (!otp) {
+        const message = "Enter the OTP sent to your email";
+
+        dispatch(registerFailure(message));
+        formDispatch({ type: "registrationFailed", message });
+        return;
+      }
+
+      verifyOtpMutation.mutate({
+        email: formState.email,
+        otp,
+      });
+      return;
+    }
+
     if (formState.password !== formState.confirmedPassword) {
       const message = "Passwords do not match";
 
@@ -152,58 +233,38 @@ const SignupPage = () => {
     }
 
     registerMutation.mutate({
-      storeName: formState.storeName,
-      personName: formState.personName,
-      contact: formState.contact,
+      adminName: formState.adminName,
       email: formState.email,
       password: formState.password,
       confirmedPassword: formState.confirmedPassword,
     });
   };
 
+  const isSubmitting =
+    registerMutation.isPending || verifyOtpMutation.isPending;
+  const submitButtonLabel = verifyOtpMutation.isPending
+    ? "Verifying OTP..."
+    : formState.isVerified
+      ? "Verified"
+      : formState.isRegistered
+        ? "Verify OTP"
+        : registerMutation.isPending
+          ? "Creating account..."
+          : "Create account";
+
   return (
     <form className="space-y-4" onSubmit={handleSubmit}>
       <div>
-        <label htmlFor="signup-store-name" className={labelClass}>
-          Store name
+        <label htmlFor="signup-admin-name" className={labelClass}>
+          Admin name
         </label>
         <input
-          id="signup-store-name"
+          id="signup-admin-name"
           type="text"
-          placeholder="Store name"
+          placeholder="Admin name"
           className={inputClass}
-          value={formState.storeName}
-          onChange={handleFieldChange("storeName")}
-          required
-        />
-      </div>
-
-      <div>
-        <label htmlFor="signup-person-name" className={labelClass}>
-          Person name
-        </label>
-        <input
-          id="signup-person-name"
-          type="text"
-          placeholder="Your name"
-          className={inputClass}
-          value={formState.personName}
-          onChange={handleFieldChange("personName")}
-          required
-        />
-      </div>
-
-      <div>
-        <label htmlFor="signup-contact" className={labelClass}>
-          Contact number
-        </label>
-        <input
-          id="signup-contact"
-          type="tel"
-          placeholder="Contact number"
-          className={inputClass}
-          value={formState.contact}
-          onChange={handleFieldChange("contact")}
+          value={formState.adminName}
+          onChange={handleFieldChange("adminName")}
           required
         />
       </div>
@@ -239,7 +300,9 @@ const SignupPage = () => {
           />
           <button
             type="button"
-            aria-label={formState.showPassword ? "Hide password" : "Show password"}
+            aria-label={
+              formState.showPassword ? "Hide password" : "Show password"
+            }
             className="absolute inset-y-0 right-0 mt-2 grid w-11 place-items-center text-slate-500 transition hover:text-slate-950"
             onClick={() => formDispatch({ type: "togglePassword" })}
           >
@@ -287,18 +350,38 @@ const SignupPage = () => {
         </div>
       ) : null}
 
-      {formState.isRegistered ? (
+      {formState.successMessage ? (
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-800">
-          Account created successfully.
+          {formState.successMessage}
+        </div>
+      ) : null}
+
+      {formState.isRegistered && !formState.isVerified ? (
+        <div>
+          <label htmlFor="signup-otp" className={labelClass}>
+            OTP
+          </label>
+          <input
+            id="signup-otp"
+            type="text"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            placeholder="Enter OTP"
+            className={inputClass}
+            value={formState.otp}
+            onChange={handleFieldChange("otp")}
+            required
+          />
         </div>
       ) : null}
 
       <button
         type="submit"
-        disabled={registerMutation.isPending}
+        disabled={isSubmitting || formState.isVerified}
         className="h-11 w-full rounded-lg bg-slate-950 px-4 text-sm font-bold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-400"
       >
-        {registerMutation.isPending ? "Creating account..." : "Create account"}
+        {submitButtonLabel}
       </button>
     </form>
   );
