@@ -93,6 +93,12 @@ export const verifyAdminOtp = async ({
     "Admin OTP verification failed:",
   );
 
+// export const logoutAdmin = async () => {
+//   try {
+//     const response = await api.get("/admin/logout");
+//   } catch (error) {}
+// };
+
 export const RegisterAdmin = registerAdmin;
 export const LoginAdmin = loginAdmin;
 export const VerifyAdminOtp = verifyAdminOtp;

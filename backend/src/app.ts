@@ -1,23 +1,24 @@
+import "./config/env.js";
 import express from "express";
 import type { Request, Response } from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
-import dotenv from "dotenv";
 import storeRoute from "./routes/storeRoutes.js";
 import adminRoute from "./routes/adminRoutes.js";
 
 // import prisma
 import { Prisma } from "./libs/prisma.js";
 
-dotenv.config();
 const PORT = process.env.PORT;
+const allowedOrigins = ["http://localhost:5173", "http://127.0.0.1:5173"];
 
 const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+app.use(cookieParser());
 app.use(
   cors({
-    origin: " http://localhost:5173",
+    origin: allowedOrigins,
     credentials: true,
   }),
 );

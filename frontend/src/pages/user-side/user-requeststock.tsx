@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { AppSidebar } from "@/components/app-sidebar";
 import {
   Breadcrumb,
@@ -8,22 +8,223 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import {
   SidebarInset,
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
-import { Sun, Moon } from "lucide-react";
+import {
+  CheckCircle2,
+  Clock3,
+  EllipsisVertical,
+  IndianRupee,
+  Moon,
+  PackageCheck,
+  PackagePlus,
+  Send,
+  Sun,
+  XCircle,
+} from "lucide-react";
 
 type Theme = "dark" | "light";
+type RequestStatus = "Pending" | "Approved" | "Rejected";
+
+type Product = {
+  id: string;
+  name: string;
+  unitPrice: number;
+  availableUnits: number;
+};
+
+type StockRequest = {
+  id: number;
+  productId: string;
+  product: string;
+  quantity: number;
+  unitPrice: number;
+  date: string;
+  status: RequestStatus;
+};
+
+const products: Product[] = [
+  {
+    id: "paracetamol-500",
+    name: "Paracetamol 500mg",
+    unitPrice: 12,
+    availableUnits: 2000,
+  },
+  {
+    id: "amoxicillin-250",
+    name: "Amoxicillin 250mg",
+    unitPrice: 46,
+    availableUnits: 640,
+  },
+  {
+    id: "cetirizine-10",
+    name: "Cetirizine 10mg",
+    unitPrice: 8,
+    availableUnits: 900,
+  },
+  {
+    id: "pantoprazole-40",
+    name: "Pantoprazole 40mg",
+    unitPrice: 32,
+    availableUnits: 520,
+  },
+];
+
+const initialRequests: StockRequest[] = [
+  {
+    id: 1,
+    productId: "paracetamol-500",
+    product: "Paracetamol 500mg",
+    quantity: 200,
+    unitPrice: 12,
+    date: "2026-06-29",
+    status: "Pending",
+  },
+  {
+    id: 2,
+    productId: "cetirizine-10",
+    product: "Cetirizine 10mg",
+    quantity: 100,
+    unitPrice: 8,
+    date: "2026-07-08",
+    status: "Approved",
+  },
+  {
+    id: 3,
+    productId: "amoxicillin-250",
+    product: "Amoxicillin 250mg",
+    quantity: 50,
+    unitPrice: 46,
+    date: "2026-07-10",
+    status: "Rejected",
+  },
+];
+
+const numberFormatter = new Intl.NumberFormat("en-IN");
+const currencyFormatter = new Intl.NumberFormat("en-IN", {
+  maximumFractionDigits: 0,
+  style: "currency",
+  currency: "INR",
+});
+
+const getStatusClassName = (status: RequestStatus) => {
+  if (status === "Approved") {
+    return "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300";
+  }
+
+  if (status === "Rejected") {
+    return "border-red-200 bg-red-50 text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300";
+  }
+
+  return "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300";
+};
+
+const getStatusIcon = (status: RequestStatus) => {
+  if (status === "Approved") return <CheckCircle2 className="size-3.5" />;
+  if (status === "Rejected") return <XCircle className="size-3.5" />;
+  return <Clock3 className="size-3.5" />;
+};
 
 export default function Page() {
   const [theme, setTheme] = useState<Theme>(() => {
+    if (typeof window === "undefined") return "light";
     return localStorage.getItem("theme") === "dark" ? "dark" : "light";
   });
+  const [requests, setRequests] = useState<StockRequest[]>(initialRequests);
+  const [selectedProductId, setSelectedProductId] = useState(products[0].id);
+  const [quantity, setQuantity] = useState("");
 
   const isDark = theme === "dark";
+
+  const selectedProduct = useMemo(
+    () =>
+      products.find((product) => product.id === selectedProductId) ??
+      products[0],
+    [selectedProductId],
+  );
+
+  const requestedQuantity = Number(quantity);
+  const estimatedCost =
+    Number.isFinite(requestedQuantity) && requestedQuantity > 0
+      ? requestedQuantity * selectedProduct.unitPrice
+      : 0;
+
+  const summary = useMemo(() => {
+    const pendingRequests = requests.filter(
+      (request) => request.status === "Pending",
+    ).length;
+    const approvedRequests = requests.filter(
+      (request) => request.status === "Approved",
+    ).length;
+    const requestedUnits = requests.reduce(
+      (sum, request) => sum + request.quantity,
+      0,
+    );
+    const requestedValue = requests.reduce(
+      (sum, request) => sum + request.quantity * request.unitPrice,
+      0,
+    );
+
+    return {
+      approvedRequests,
+      pendingRequests,
+      requestedUnits,
+      requestedValue,
+    };
+  }, [requests]);
+
+  const submitRequest = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    if (!Number.isFinite(requestedQuantity) || requestedQuantity <= 0) {
+      return;
+    }
+
+    const nextRequest: StockRequest = {
+      id: Date.now(),
+      productId: selectedProduct.id,
+      product: selectedProduct.name,
+      quantity: requestedQuantity,
+      unitPrice: selectedProduct.unitPrice,
+      date: new Date().toISOString().slice(0, 10),
+      status: "Pending",
+    };
+
+    setRequests((currentRequests) => [nextRequest, ...currentRequests]);
+    setQuantity("");
+  };
+
+  const cancelRequest = (requestId: number) => {
+    setRequests((currentRequests) =>
+      currentRequests.map((request) =>
+        request.id === requestId
+          ? {
+              ...request,
+              status: "Rejected",
+            }
+          : request,
+      ),
+    );
+  };
+
+  const duplicateRequest = (request: StockRequest) => {
+    setSelectedProductId(request.productId);
+    setQuantity(String(request.quantity));
+  };
 
   const toggleTheme = () => {
     setTheme((currentTheme) => (currentTheme === "dark" ? "light" : "dark"));
@@ -39,8 +240,8 @@ export default function Page() {
   return (
     <SidebarProvider>
       <AppSidebar />
-      <SidebarInset>
-        <header className="flex h-16 shrink-0 items-center gap-2 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
+      <SidebarInset className="h-screen flex flex-col">
+        <header className="sticky top-0 z-50 flex h-16 shrink-0 items-center gap-2 border-b bg-background transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
           <div className="flex items-center gap-2 px-4">
             <SidebarTrigger className="-ml-1" />
             <Separator
@@ -50,7 +251,9 @@ export default function Page() {
             <Breadcrumb>
               <BreadcrumbList>
                 <BreadcrumbItem className="hidden md:block">
-                  <BreadcrumbLink href="#">BISUPPLY</BreadcrumbLink>
+                  <BreadcrumbLink href="/user-dashboard">
+                    BISUPPLY
+                  </BreadcrumbLink>
                 </BreadcrumbItem>
                 <BreadcrumbSeparator className="hidden md:block" />
                 <BreadcrumbItem>
@@ -69,7 +272,6 @@ export default function Page() {
                       }`}
                       onClick={toggleTheme}
                     >
-                      {" "}
                       {isDark ? (
                         <Sun className="size-5" />
                       ) : (
@@ -82,14 +284,264 @@ export default function Page() {
             </Breadcrumb>
           </div>
         </header>
-        <div className="flex flex-1 flex-col gap-4 p-4 pt-0">
-          <div className="grid auto-rows-min gap-4 md:grid-cols-3">
-            <div className="aspect-video rounded-xl bg-muted/50" />
-            <div className="aspect-video rounded-xl bg-muted/50" />
-            <div className="aspect-video rounded-xl bg-muted/50" />
-          </div>
-          <div className="min-h-[100vh] flex-1 rounded-xl bg-muted/50 md:min-h-min" />
-        </div>
+
+        <main className="flex-1 overflow-y-auto bg-muted/20">
+          <section className="border-b bg-background px-4 py-5 lg:px-6">
+            <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+              <div>
+                <p className="text-sm font-medium text-muted-foreground">
+                  Store stock workflow
+                </p>
+                <h1 className="text-2xl font-semibold text-foreground">
+                  Request Stock
+                </h1>
+              </div>
+
+              <div className="grid gap-2 sm:grid-cols-2 xl:min-w-[620px] xl:grid-cols-4">
+                <div className="rounded-lg border bg-muted/30 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      Pending
+                    </span>
+                    <Clock3 className="size-4 text-amber-500" />
+                  </div>
+                  <p className="mt-2 text-xl font-semibold">
+                    {numberFormatter.format(summary.pendingRequests)}
+                  </p>
+                </div>
+
+                <div className="rounded-lg border bg-muted/30 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      Approved
+                    </span>
+                    <CheckCircle2 className="size-4 text-primary" />
+                  </div>
+                  <p className="mt-2 text-xl font-semibold">
+                    {numberFormatter.format(summary.approvedRequests)}
+                  </p>
+                </div>
+
+                <div className="rounded-lg border bg-muted/30 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      Units
+                    </span>
+                    <PackageCheck className="size-4 text-primary" />
+                  </div>
+                  <p className="mt-2 text-xl font-semibold">
+                    {numberFormatter.format(summary.requestedUnits)}
+                  </p>
+                </div>
+
+                <div className="rounded-lg border bg-muted/30 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      Value
+                    </span>
+                    <IndianRupee className="size-4 text-primary" />
+                  </div>
+                  <p className="mt-2 text-xl font-semibold">
+                    {currencyFormatter.format(summary.requestedValue)}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section className="grid min-h-[calc(100vh-8.25rem)] lg:grid-cols-[380px_minmax(0,1fr)]">
+            <aside className="border-b bg-background p-4 lg:border-b-0 lg:border-r lg:p-6">
+              <div className="mb-5 flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-semibold">New Request</h2>
+                  <p className="text-sm text-muted-foreground">
+                    Select stock and submit it to admin.
+                  </p>
+                </div>
+                <PackagePlus className="size-5 text-primary" />
+              </div>
+
+              <form className="grid gap-4" onSubmit={submitRequest}>
+                <div className="grid gap-2">
+                  <label
+                    className="text-sm font-medium text-muted-foreground"
+                    htmlFor="product"
+                  >
+                    Product
+                  </label>
+                  <select
+                    id="product"
+                    value={selectedProductId}
+                    onChange={(event) =>
+                      setSelectedProductId(event.target.value)
+                    }
+                    className="h-9 w-full rounded-lg border border-input bg-input/30 px-3 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  >
+                    {products.map((product) => (
+                      <option key={product.id} value={product.id}>
+                        {product.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid gap-2">
+                  <label
+                    className="text-sm font-medium text-muted-foreground"
+                    htmlFor="quantity"
+                  >
+                    Quantity (units)
+                  </label>
+                  <Input
+                    id="quantity"
+                    min="1"
+                    type="number"
+                    value={quantity}
+                    placeholder="e.g. 100"
+                    onChange={(event) => setQuantity(event.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="grid gap-2">
+                  <label
+                    className="text-sm font-medium text-muted-foreground"
+                    htmlFor="estimated-cost"
+                  >
+                    Estimated Cost
+                  </label>
+                  <Input
+                    id="estimated-cost"
+                    value={currencyFormatter.format(estimatedCost)}
+                    readOnly
+                  />
+                </div>
+
+                <div className="rounded-lg border bg-muted/30 p-4 text-sm">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-muted-foreground">Unit price</span>
+                    <span className="font-medium">
+                      {currencyFormatter.format(selectedProduct.unitPrice)}
+                    </span>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between gap-3">
+                    <span className="text-muted-foreground">
+                      Warehouse stock
+                    </span>
+                    <span className="font-medium">
+                      {numberFormatter.format(selectedProduct.availableUnits)}{" "}
+                      units
+                    </span>
+                  </div>
+                </div>
+
+                <Button type="submit" size="lg" className="w-full">
+                  <Send className="size-4" />
+                  Submit Request
+                </Button>
+              </form>
+            </aside>
+
+            <section className="bg-background p-4 lg:p-6">
+              <div className="mb-5 flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-semibold">Request History</h2>
+                  <p className="text-sm text-muted-foreground">
+                    {requests.length} stock requests
+                  </p>
+                </div>
+                <PackageCheck className="size-5 text-primary" />
+              </div>
+
+              <div className="overflow-hidden rounded-lg border">
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[780px] text-left text-sm">
+                    <thead className="border-b bg-muted/40 text-xs uppercase text-muted-foreground">
+                      <tr>
+                        <th className="px-4 py-3 font-medium">Product</th>
+                        <th className="px-4 py-3 font-medium">Quantity</th>
+                        <th className="px-4 py-3 font-medium">Date</th>
+                        <th className="px-4 py-3 text-right font-medium">
+                          Estimated Cost
+                        </th>
+                        <th className="px-4 py-3 text-center font-medium">
+                          Status
+                        </th>
+                        <th className="px-4 py-3 text-right font-medium">
+                          Action
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {requests.map((request) => (
+                        <tr
+                          className="transition-colors hover:bg-muted/40"
+                          key={request.id}
+                        >
+                          <td className="px-4 py-4 font-medium">
+                            {request.product}
+                          </td>
+                          <td className="px-4 py-4">
+                            {numberFormatter.format(request.quantity)} units
+                          </td>
+                          <td className="px-4 py-4 text-muted-foreground">
+                            {request.date}
+                          </td>
+                          <td className="px-4 py-4 text-right font-medium">
+                            {currencyFormatter.format(
+                              request.quantity * request.unitPrice,
+                            )}
+                          </td>
+                          <td className="px-4 py-4 text-center">
+                            <span
+                              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${getStatusClassName(
+                                request.status,
+                              )}`}
+                            >
+                              {getStatusIcon(request.status)}
+                              {request.status}
+                            </span>
+                          </td>
+                          <td className="px-4 py-4 text-right">
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  aria-label={`Open actions for ${request.product}`}
+                                >
+                                  <EllipsisVertical className="size-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end" className="w-44">
+                                <DropdownMenuLabel>
+                                  Request actions
+                                </DropdownMenuLabel>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  onSelect={() => duplicateRequest(request)}
+                                >
+                                  Duplicate request
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  disabled={request.status !== "Pending"}
+                                  onSelect={() => cancelRequest(request.id)}
+                                >
+                                  Cancel request
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
+          </section>
+        </main>
       </SidebarInset>
     </SidebarProvider>
   );

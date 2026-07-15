@@ -3,7 +3,6 @@
 import * as React from "react";
 
 import { NavMain } from "@/components/nav-main";
-import { NavProjects } from "@/components/nav-projects";
 import { NavUser } from "@/components/nav-user";
 import { TeamSwitcher } from "@/components/team-switcher";
 import {
@@ -15,18 +14,10 @@ import {
 } from "@/components/ui/sidebar";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  LayoutBottomIcon,
-  AudioWave01Icon,
-  CommandIcon,
-  ComputerTerminalIcon,
-  RoboticIcon,
   BookOpen02Icon,
   Settings05Icon,
-  CropIcon,
-  PieChartIcon,
-  MapsIcon,
 } from "@hugeicons/core-free-icons";
-import { Package, LayoutDashboard, Warehouse  } from "lucide-react";
+import { LayoutDashboard, Package, Warehouse } from "lucide-react";
 
 // This is sample data.
 const data = {
@@ -61,7 +52,7 @@ const data = {
   ],
   navMain: [
     {
-      title: "Dasboard",
+      title: "Dashboard",
       url: "/user-dashboard",
       icon: <LayoutDashboard /> ,
       // isActive: true,

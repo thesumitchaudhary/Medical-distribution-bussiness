@@ -38,10 +38,6 @@ type LoginRequestBody = {
   password?: unknown;
 };
 
-type AuthenticatedUser = {
-  id: string;
-};
-
 type AuthResponse =
   | {
       success: true;
@@ -57,14 +53,6 @@ type BasicResponse = {
   success: boolean;
   message: string;
 };
-
-declare global {
-  namespace Express {
-    interface Request {
-      user?: AuthenticatedUser;
-    }
-  }
-}
 
 const toRequiredString = (value: unknown): string | null => {
   if (typeof value === "string" && value.trim().length > 0) {
