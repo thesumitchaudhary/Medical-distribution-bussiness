@@ -37,12 +37,19 @@ import {
   Sun,
   Warehouse,
 } from "lucide-react";
+import {
+  AddMedicine,
+  ShowStock,
+  type ShowStockResponse,
+  type StockMedicineResponse,
+} from "../../services/admin-api";
+import { useMutation, useQuery } from "@tanstack/react-query";
 
 type Theme = "dark" | "light";
 type StockStatus = "In stock" | "Low stock" | "Critical";
 
 type InventoryItem = {
-  id: number;
+  id: number | string;
   product: string;
   quantity: number;
   price: number;
@@ -56,40 +63,7 @@ type ProductForm = {
   price: string;
 };
 
-const initialInventory: InventoryItem[] = [
-  {
-    id: 1,
-    product: "Paracetamol 500mg",
-    quantity: 2000,
-    price: 12,
-    reorderPoint: 400,
-    updatedAt: "2026-07-08",
-  },
-  {
-    id: 2,
-    product: "Amoxicillin 250mg",
-    quantity: 640,
-    price: 46,
-    reorderPoint: 500,
-    updatedAt: "2026-07-09",
-  },
-  {
-    id: 3,
-    product: "Vitamin D3 Softgel",
-    quantity: 320,
-    price: 18,
-    reorderPoint: 350,
-    updatedAt: "2026-07-11",
-  },
-  {
-    id: 4,
-    product: "Cough Syrup 100ml",
-    quantity: 155,
-    price: 84,
-    reorderPoint: 180,
-    updatedAt: "2026-07-12",
-  },
-];
+const initialInventory: InventoryItem[] = [];
 
 const numberFormatter = new Intl.NumberFormat("en-IN");
 const currencyFormatter = new Intl.NumberFormat("en-IN", {
@@ -122,6 +96,35 @@ const getStatusClassName = (status: StockStatus) => {
   return "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300";
 };
 
+const formatStockDate = (value?: string) => {
+  if (!value) {
+    return new Date().toISOString().slice(0, 10);
+  }
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return new Date().toISOString().slice(0, 10);
+  }
+
+  return date.toISOString().slice(0, 10);
+};
+
+const mapStockToInventoryItem = (
+  stock: StockMedicineResponse,
+): InventoryItem => {
+  const quantity = stock.quantity;
+
+  return {
+    id: stock.id,
+    product: stock.productName ?? "Unnamed product",
+    quantity,
+    price: stock.price,
+    reorderPoint: Math.max(50, Math.round(quantity * 0.25)),
+    updatedAt: formatStockDate(stock.updatedAt ?? stock.createdAt),
+  };
+};
+
 export default function Page() {
   const [theme, setTheme] = useState<Theme>(() => {
     if (typeof window === "undefined") return "light";
@@ -133,6 +136,10 @@ export default function Page() {
     product: "",
     quantity: "",
     price: "",
+  });
+  const showStockQuery = useQuery<ShowStockResponse>({
+    queryKey: ["admin", "stock"],
+    queryFn: () => ShowStock(),
   });
 
   const isDark = theme === "dark";
@@ -195,7 +202,59 @@ export default function Page() {
     }));
   };
 
-  const restockProduct = (productId: number, amount: number) => {
+  const addMedicineMutation = useMutation({
+    mutationFn: AddMedicine,
+    onSuccess: (response, variables) => {
+      if (!response.success) {
+        return;
+      }
+
+      const product = response.data.productName ?? variables.productName;
+      const quantity = response.data.quantity;
+      const price = response.data.price;
+      const normalizedProduct = product.toLowerCase();
+      const updatedAt = new Date().toISOString().slice(0, 10);
+
+      setInventory((currentInventory) => {
+        const existingProduct = currentInventory.find(
+          (item) => item.product.toLowerCase() === normalizedProduct,
+        );
+
+        if (existingProduct) {
+          return currentInventory.map((item) =>
+            item.id === existingProduct.id
+              ? {
+                  ...item,
+                  quantity: item.quantity + quantity,
+                  price,
+                  updatedAt,
+                }
+              : item,
+          );
+        }
+
+        return [
+          {
+            id: response.data.id,
+            product,
+            quantity,
+            price,
+            reorderPoint: Math.max(50, Math.round(quantity * 0.25)),
+            updatedAt,
+          },
+          ...currentInventory,
+        ];
+      });
+
+      setForm({
+        product: "",
+        quantity: "",
+        price: "",
+      });
+    },
+  });
+
+  const restockProduct = (productId: InventoryItem["id"], amount: number) => {
     setInventory((currentInventory) =>
       currentInventory.map((item) =>
         item.id === productId
@@ -216,50 +275,32 @@ export default function Page() {
     const quantity = Number(form.quantity);
     const price = Number(form.price);
 
-    if (!product || !Number.isFinite(quantity) || !Number.isFinite(price)) {
+    if (
+      !product ||
+      !Number.isInteger(quantity) ||
+      quantity <= 0 ||
+      !Number.isFinite(price) ||
+      price < 0
+    ) {
       return;
     }
 
-    const normalizedProduct = product.toLowerCase();
-    const updatedAt = new Date().toISOString().slice(0, 10);
-
-    setInventory((currentInventory) => {
-      const existingProduct = currentInventory.find(
-        (item) => item.product.toLowerCase() === normalizedProduct,
-      );
-
-      if (existingProduct) {
-        return currentInventory.map((item) =>
-          item.id === existingProduct.id
-            ? {
-                ...item,
-                quantity: item.quantity + quantity,
-                price,
-                updatedAt,
-              }
-            : item,
-        );
-      }
-
-      return [
-        {
-          id: Date.now(),
-          product,
-          quantity,
-          price,
-          reorderPoint: Math.max(50, Math.round(quantity * 0.25)),
-          updatedAt,
-        },
-        ...currentInventory,
-      ];
-    });
-
-    setForm({
-      product: "",
-      quantity: "",
-      price: "",
+    addMedicineMutation.mutate({
+      productName: product,
+      quantity,
+      price,
     });
   };
+
+  useEffect(() => {
+    const stockResponse = showStockQuery.data;
+
+    if (!stockResponse?.success) {
+      return;
+    }
+
+    setInventory(stockResponse.data.map(mapStockToInventoryItem));
+  }, [showStockQuery.data]);
 
   useEffect(() => {
     localStorage.setItem("theme", theme);
@@ -413,7 +454,8 @@ export default function Page() {
                     <Input
                       id="product-name"
                       value={form.product}
-                      placeholder="e.g. Toor Dal"
+                      placeholder="e.g. Medicine Name"
+                      disabled={addMedicineMutation.isPending}
                       onChange={(event) =>
                         updateFormField("product", event.target.value)
                       }
@@ -435,6 +477,7 @@ export default function Page() {
                         type="number"
                         value={form.quantity}
                         placeholder="e.g. 200"
+                        disabled={addMedicineMutation.isPending}
                         onChange={(event) =>
                           updateFormField("quantity", event.target.value)
                         }
@@ -455,6 +498,7 @@ export default function Page() {
                         type="number"
                         value={form.price}
                         placeholder="e.g. 95"
+                        disabled={addMedicineMutation.isPending}
                         onChange={(event) =>
                           updateFormField("price", event.target.value)
                         }
@@ -463,9 +507,32 @@ export default function Page() {
                     </div>
                   </div>
 
-                  <Button type="submit" size="lg" className="w-full">
+                  {addMedicineMutation.isError ? (
+                    <p className="text-sm text-red-600" role="alert">
+                      Medicine stock was not added. Please try again.
+                    </p>
+                  ) : null}
+
+                  {addMedicineMutation.isSuccess ? (
+                    <p
+                      className="text-sm text-emerald-600"
+                      role="status"
+                      aria-live="polite"
+                    >
+                      Medicine stock added successfully.
+                    </p>
+                  ) : null}
+
+                  <Button
+                    type="submit"
+                    size="lg"
+                    className="w-full"
+                    disabled={addMedicineMutation.isPending}
+                  >
                     <PackagePlus className="size-4" />
-                    Add to Store
+                    {addMedicineMutation.isPending
+                      ? "Adding stock..."
+                      : "Add to Stock"}
                   </Button>
                 </form>
               </div>
@@ -516,7 +583,11 @@ export default function Page() {
                 <div>
                   <h4 className="text-lg font-semibold">Inventory List</h4>
                   <p className="text-sm text-muted-foreground">
-                    {filteredInventory.length} of {inventory.length} products
+                    {showStockQuery.isPending
+                      ? "Loading stock..."
+                      : showStockQuery.isError
+                        ? "Could not load stock"
+                        : `${filteredInventory.length} of ${inventory.length} products`}
                   </p>
                 </div>
 
@@ -548,7 +619,21 @@ export default function Page() {
                     </tr>
                   </thead>
                   <tbody className="divide-y bg-background/40">
-                    {filteredInventory.map((item, index) => {
+                    {filteredInventory.length === 0 ? (
+                      <tr>
+                        <td
+                          className="px-4 py-8 text-center text-muted-foreground"
+                          colSpan={7}
+                        >
+                          {showStockQuery.isPending
+                            ? "Loading stock..."
+                            : showStockQuery.isError
+                              ? "Stock could not be loaded."
+                              : "No stock available."}
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredInventory.map((item, index) => {
                       const status = getStockStatus(item);
 
                       return (
@@ -624,7 +709,8 @@ export default function Page() {
                           </td>
                         </tr>
                       );
-                    })}
+                      })
+                    )}
                   </tbody>
                 </table>
               </div>

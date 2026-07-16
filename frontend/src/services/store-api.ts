@@ -33,7 +33,14 @@ export type CreateStoreResponse =
 
 export type LoginStoreResponse = CreateStoreResponse;
 
+export type LogoutStoreResponse = {
+  success: boolean;
+  message: string;
+};
+
 type StoreApiPath = "/create-store" | "/login";
+type StoreGetApiPath = "/logout";
+
 
 const postStoreApi = async <TResponse, TPayload>(
   path: StoreApiPath,
@@ -42,6 +49,25 @@ const postStoreApi = async <TResponse, TPayload>(
 ): Promise<TResponse> => {
   try {
     return await api.post<TResponse>(path, payload);
+  } catch (error) {
+    const response = axios.isAxiosError(error) ? error.response : undefined;
+
+    console.log(failureLabel, {
+      message: error instanceof Error ? error.message : "Unknown error",
+      status: response?.status,
+      data: response?.data,
+      isNetworkError: !response,
+    });
+    throw error;
+  }
+};
+
+const getStoreApi = async <TResponse>(
+  path: StoreGetApiPath,
+  failureLabel: string,
+): Promise<TResponse> => {
+  try {
+    return await api.get<TResponse>(path);
   } catch (error) {
     const response = axios.isAxiosError(error) ? error.response : undefined;
 
@@ -73,6 +99,12 @@ export const loginStore = async ({
     { email, password },
     "Store login failed:",
   );
+
+export const logoutStore = async <
+  TResponse = LogoutStoreResponse,
+>(): Promise<TResponse> =>
+  getStoreApi<TResponse>("/logout", "Store logout failed:");
+export const LogoutStore = logoutStore;
 
 export const RegisterStore = registerStore;
 export const LoginStore = loginStore;

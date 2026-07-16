@@ -17,12 +17,15 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   UnfoldMoreIcon,
-  SparklesIcon,
+  // SparklesIcon,
   CheckmarkBadgeIcon,
-  CreditCardIcon,
-  NotificationIcon,
+  // CreditCardIcon,
+  // NotificationIcon,
   LogoutIcon,
 } from "@hugeicons/core-free-icons";
+import { useNavigate } from "react-router-dom";
+import { logoutStore } from "../services/store-api";
+import { useMutation } from "@tanstack/react-query";
 
 export function NavUser({
   user,
@@ -34,6 +37,19 @@ export function NavUser({
   };
 }) {
   const { isMobile } = useSidebar();
+
+  const navigate = useNavigate();
+
+  const logoutMutation = useMutation({
+    mutationFn: logoutStore,
+    onSuccess: () => {
+      navigate("/")
+      console.log("logout successfully");
+    },
+    onError: (error) => {
+      console.log("error", error);
+    },
+  });
 
   return (
     <SidebarMenu>
@@ -100,7 +116,7 @@ export function NavUser({
               </DropdownMenuItem> */}
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem>
+            <DropdownMenuItem onClick={() => logoutMutation.mutate()}>
               <HugeiconsIcon icon={LogoutIcon} strokeWidth={2} />
               Log out
             </DropdownMenuItem>

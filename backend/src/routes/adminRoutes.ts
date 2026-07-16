@@ -60,6 +60,7 @@ type CreateAdminResponse = ApiResponse<AdminResponse>;
 type LoginAdminResponse = ApiResponse<AdminResponse>;
 type VerifyAdminOtpResponse = ApiResponse<AdminResponse>;
 type AddMedicineResponse = ApiResponse<StockMedicineResponse>;
+type ShowStockResponse = ApiResponse<StockMedicineResponse[]>;
 type LogoutResponse =
   | {
       success: true;
@@ -449,6 +450,36 @@ router.post<Record<string, never>, AddMedicineResponse, AddMedicineRequestBody>(
   },
 );
 
+router.get<Record<string, never>, ShowStockResponse>(
+  "/show-stock",
+  authMiddleware,
+  async (
+    req: Request<Record<string, never>, ShowStockResponse>,
+    res: Response<ShowStockResponse>,
+  ): Promise<void> => {
+    try {
+      const adminId = req.user?.id;
 
+      if (!adminId) {
+        sendError(res, 401, "Unauthorized");
+        return;
+      }
+
+      const showStock = await prisma.stockDetails.findMany({
+        where: {
+          adminId,
+        },
+        orderBy: {
+          updatedAt: "desc",
+        },
+      });
+
+      sendSuccess(res, 200, "Stock shown successfully", showStock);
+    } catch (error) {
+      console.error("Show Stock Failed:", error);
+      sendError(res, 500, "Internal Server Error");
+    }
+  },
+);
 
 export default router;

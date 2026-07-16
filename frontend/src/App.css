@@ -198,3 +198,29 @@
     @apply font-sans;
     }
 }
+
+@layer layout{
+  /* Chrome, Edge, Safari */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #020c21;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #033a2c;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #126302;
+}
+
+/* Firefox */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #0e6005 #000;
+}
+}

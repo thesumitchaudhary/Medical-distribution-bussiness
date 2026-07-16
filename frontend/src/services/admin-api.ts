@@ -18,10 +18,25 @@ export type VerifyAdminOtpParams = {
   otp: string;
 };
 
+export type AddMedicineParams = {
+  productName: string;
+  quantity: number;
+  price: number;
+};
+
 export type AdminResponse = {
   id: string;
   adminName: string;
   email: string;
+};
+
+export type StockMedicineResponse = {
+  id: string;
+  productName: string | null;
+  quantity: number;
+  price: number;
+  createdAt?: string;
+  updatedAt?: string;
 };
 
 export type ApiResponse<T> =
@@ -38,11 +53,15 @@ export type ApiResponse<T> =
 export type CreateAdminResponse = ApiResponse<AdminResponse>;
 export type LoginAdminResponse = ApiResponse<AdminResponse>;
 export type VerifyAdminOtpResponse = ApiResponse<AdminResponse>;
+export type AddMedicineResponse = ApiResponse<StockMedicineResponse>;
+export type ShowStockResponse = ApiResponse<StockMedicineResponse[]>;
 
 type AdminApiPath =
   | "/admin/create-admin"
   | "/admin/login-admin"
-  | "/admin/verify-otp";
+  | "/admin/verify-otp"
+  | "/admin/add-medicine";
+type AdminGetApiPath = "/admin/show-stock";
 
 const postAdminApi = async <TResponse, TPayload>(
   path: AdminApiPath,
@@ -51,6 +70,25 @@ const postAdminApi = async <TResponse, TPayload>(
 ): Promise<TResponse> => {
   try {
     return await api.post<TResponse>(path, payload);
+  } catch (error) {
+    const response = axios.isAxiosError(error) ? error.response : undefined;
+
+    console.log(failureLabel, {
+      message: error instanceof Error ? error.message : "Unknown error",
+      status: response?.status,
+      data: response?.data,
+      isNetworkError: !response,
+    });
+    throw error;
+  }
+};
+
+const getAdminApi = async <TResponse>(
+  path: AdminGetApiPath,
+  failureLabel: string,
+): Promise<TResponse> => {
+  try {
+    return await api.get<TResponse>(path);
   } catch (error) {
     const response = axios.isAxiosError(error) ? error.response : undefined;
 
@@ -93,12 +131,30 @@ export const verifyAdminOtp = async ({
     "Admin OTP verification failed:",
   );
 
+export const addMedicine = async ({
+  productName,
+  quantity,
+  price,
+}: AddMedicineParams): Promise<AddMedicineResponse> =>
+  postAdminApi<AddMedicineResponse, AddMedicineParams>(
+    "/admin/add-medicine",
+    { productName, quantity, price },
+    "Add medicine failed:",
+  );
+
+export const showStock = async <
+  TResponse = ShowStockResponse,
+>(): Promise<TResponse> =>
+  getAdminApi<TResponse>("/admin/show-stock", "Show stock failed:");
+
 // export const logoutAdmin = async () => {
 //   try {
 //     const response = await api.get("/admin/logout");
 //   } catch (error) {}
 // };
 
+export const AddMedicine = addMedicine;
+export const ShowStock = showStock;
 export const RegisterAdmin = registerAdmin;
 export const LoginAdmin = loginAdmin;
 export const VerifyAdminOtp = verifyAdminOtp;

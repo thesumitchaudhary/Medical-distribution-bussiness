@@ -232,7 +232,7 @@ export default function Page() {
             <SidebarTrigger className="-ml-1" />
             <Separator
               orientation="vertical"
-              className="mr-2 data-[orientation=vertical]:h-4"
+              className="mr-2 data-[orientation=vertical]:h-7"
             />
             <Breadcrumb>
               <BreadcrumbList>
@@ -244,7 +244,7 @@ export default function Page() {
                 <BreadcrumbSeparator className="hidden md:block" />
                 <BreadcrumbItem>
                   <BreadcrumbPage>Dashboard</BreadcrumbPage>
-                </BreadcrumbItem>અ
+                </BreadcrumbItem>
               </BreadcrumbList>
             </Breadcrumb>
           </div>

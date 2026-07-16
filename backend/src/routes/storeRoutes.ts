@@ -1,7 +1,10 @@
 import express from "express";
-import type { Request, Response } from "express";
+import type { CookieOptions, Request, Response } from "express";
 import { Prisma as prisma } from "../libs/prisma.ts";
 import bcrypt from "bcrypt";
+import jwt from "jsonwebtoken";
+import { getJwtSecret } from "../config/jwt.ts";
+import authMiddleware from "../middleware/authMiddleware.ts";
 
 const router = express.Router();
 
@@ -83,6 +86,22 @@ const isPrismaUniqueError = (error: unknown): boolean =>
   "code" in error &&
   (error as { code?: unknown }).code === "P2002";
 
+const getBaseTokenCookieOptions = (): CookieOptions => {
+  const isProduction = process.env.NODE_ENV === "production";
+
+  return {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: isProduction ? "none" : "lax",
+    path: "/",
+  };
+};
+
+const getTokenCookieOptions = (): CookieOptions => ({
+  ...getBaseTokenCookieOptions(),
+  maxAge: 24 * 60 * 60 * 1000,
+});
+
 router.get<Record<string, never>, string>(
   "/",
   (
@@ -144,6 +163,19 @@ router.post<Record<string, never>, CreateStoreResponse, CreateStoreRequestBody>(
         },
       });
 
+      const token = jwt.sign(
+        {
+          id: storeDetail.id,
+          role: "store",
+        },
+        getJwtSecret(),
+        {
+          expiresIn: "1d",
+        },
+      );
+
+      res.cookie("token", token, getTokenCookieOptions());
+
       res.status(201).json({
         success: true,
         message: "Store created successfully",
@@ -196,7 +228,7 @@ router.post<Record<string, never>, AuthResponse, LoginRequestBody>(
 
       if (!user) {
         res.status(404).json({ success: false, message: "User not found" });
-        return; 
+        return;
       }
 
       const isMatch = await bcrypt.compare(password, user.password);
@@ -206,12 +238,25 @@ router.post<Record<string, never>, AuthResponse, LoginRequestBody>(
         return;
       }
 
+      const token = jwt.sign(
+        {
+          id: user.id,
+          role: "store",
+        },
+        getJwtSecret(),
+        {
+          expiresIn: "1d",
+        },
+      );
+
+      res.cookie("token", token, getTokenCookieOptions());
+
       res.status(200).json({
         success: true,
         message: "Login successful",
         data: {
           id: user.id,
-          storeName: user.storeName,  
+          storeName: user.storeName,
           personName: user.personName,
           contact: user.contact,
           email: user.email,
@@ -233,7 +278,7 @@ router.get<Record<string, never>, BasicResponse>(
     res: Response<BasicResponse>,
   ): void => {
     try {
-      res.clearCookie("token");
+      res.clearCookie("token", getBaseTokenCookieOptions());
       res.status(200).json({ success: true, message: "Logout successful" });
     } catch (error) {
       console.error("Logout failed:", error);
@@ -246,6 +291,7 @@ router.get<Record<string, never>, BasicResponse>(
 
 router.get<Record<string, never>, AuthResponse>(
   "/me",
+  authMiddleware,
   async (
     req: Request<Record<string, never>, AuthResponse>,
     res: Response<AuthResponse>,
