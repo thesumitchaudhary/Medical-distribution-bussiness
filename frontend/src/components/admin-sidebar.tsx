@@ -227,7 +227,7 @@ export function AdminAppSidebar({ ...props }: React.ComponentProps<typeof Sideba
         {/* <NavProjects projects={data.projects} /> */}
       </SidebarContent>
       <SidebarFooter>
-        <NavUser user={data.user} />
+        <NavUser role="admin" user={data.user} />
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>

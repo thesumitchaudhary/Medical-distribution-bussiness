@@ -158,14 +158,20 @@ export default function Page() {
       : 0;
 
   const summary = useMemo(() => {
-    const totalRevenue = sales.reduce((sum, sale) => sum + getSaleTotal(sale), 0);
+    const totalRevenue = sales.reduce(
+      (sum, sale) => sum + getSaleTotal(sale),
+      0,
+    );
     const todaySales = sales.filter((sale) => sale.date === todayDate);
     const averageSale = sales.length > 0 ? totalRevenue / sales.length : 0;
 
     return {
       averageSale,
       todayCount: todaySales.length,
-      todayRevenue: todaySales.reduce((sum, sale) => sum + getSaleTotal(sale), 0),
+      todayRevenue: todaySales.reduce(
+        (sum, sale) => sum + getSaleTotal(sale),
+        0,
+      ),
       totalRevenue,
       totalSales: sales.length,
     };
@@ -192,7 +198,9 @@ export default function Page() {
   };
 
   const deleteSale = (saleId: number) => {
-    setSales((currentSales) => currentSales.filter((sale) => sale.id !== saleId));
+    setSales((currentSales) =>
+      currentSales.filter((sale) => sale.id !== saleId),
+    );
   };
 
   const duplicateSale = (sale: SaleRecord) => {
@@ -215,7 +223,7 @@ export default function Page() {
     <SidebarProvider>
       <AppSidebar />
       <SidebarInset className="h-screen flex flex-col">
-        <header className="sticky top-0 z-50 flex h-16 shrink-0 items-center gap-2 border-b bg-background transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
+        <header className="sticky top-0 z-50 flex justify-between mx-5 h-16 shrink-0 items-center gap-2 border-b bg-background transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
           <div className="flex items-center gap-2 px-4">
             <SidebarTrigger className="-ml-1" />
             <Separator
@@ -233,30 +241,22 @@ export default function Page() {
                 <BreadcrumbItem>
                   <BreadcrumbPage>Record Sale</BreadcrumbPage>
                 </BreadcrumbItem>
-                <BreadcrumbItem>
-                  <BreadcrumbPage>
-                    <button
-                      type="button"
-                      aria-label="Toggle theme"
-                      aria-pressed={isDark}
-                      className={`grid size-10 place-items-center rounded-lg border ${subtleBorder} transition ${
-                        isDark
-                          ? "bg-white/5 text-[#72e3ad] hover:bg-white/10"
-                          : "bg-white text-slate-800 hover:bg-slate-100"
-                      }`}
-                      onClick={toggleTheme}
-                    >
-                      {isDark ? (
-                        <Sun className="size-5" />
-                      ) : (
-                        <Moon className="size-5" />
-                      )}
-                    </button>
-                  </BreadcrumbPage>
-                </BreadcrumbItem>
               </BreadcrumbList>
             </Breadcrumb>
           </div>
+          <button
+            type="button"
+            aria-label="Toggle theme"
+            aria-pressed={isDark}
+            className={`grid size-10 place-items-center rounded-lg border ${subtleBorder} transition ${
+              isDark
+                ? "bg-white/5 text-[#72e3ad] hover:bg-white/10"
+                : "bg-white text-slate-800 hover:bg-slate-100"
+            }`}
+            onClick={toggleTheme}
+          >
+            {isDark ? <Sun className="size-5" /> : <Moon className="size-5" />}
+          </button>
         </header>
 
         <main className="flex-1 overflow-y-auto bg-muted/20">
@@ -477,7 +477,9 @@ export default function Page() {
                                 </Button>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end" className="w-44">
-                                <DropdownMenuLabel>Sale actions</DropdownMenuLabel>
+                                <DropdownMenuLabel>
+                                  Sale actions
+                                </DropdownMenuLabel>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem
                                   onSelect={() => duplicateSale(sale)}

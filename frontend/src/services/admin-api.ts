@@ -53,6 +53,7 @@ export type ApiResponse<T> =
 export type CreateAdminResponse = ApiResponse<AdminResponse>;
 export type LoginAdminResponse = ApiResponse<AdminResponse>;
 export type VerifyAdminOtpResponse = ApiResponse<AdminResponse>;
+export type CurrentAdminResponse = ApiResponse<AdminResponse>;
 export type AddMedicineResponse = ApiResponse<StockMedicineResponse>;
 export type ShowStockResponse = ApiResponse<StockMedicineResponse[]>;
 
@@ -61,7 +62,7 @@ type AdminApiPath =
   | "/admin/login-admin"
   | "/admin/verify-otp"
   | "/admin/add-medicine";
-type AdminGetApiPath = "/admin/show-stock";
+type AdminGetApiPath = "/admin/show-stock" | "/admin/me";
 
 const postAdminApi = async <TResponse, TPayload>(
   path: AdminApiPath,
@@ -147,6 +148,11 @@ export const showStock = async <
 >(): Promise<TResponse> =>
   getAdminApi<TResponse>("/admin/show-stock", "Show stock failed:");
 
+export const getCurrentAdmin = async <
+  TResponse = CurrentAdminResponse,
+>(): Promise<TResponse> =>
+  getAdminApi<TResponse>("/admin/me", "Fetch admin account failed:");
+
 // export const logoutAdmin = async () => {
 //   try {
 //     const response = await api.get("/admin/logout");
@@ -155,6 +161,7 @@ export const showStock = async <
 
 export const AddMedicine = addMedicine;
 export const ShowStock = showStock;
+export const GetCurrentAdmin = getCurrentAdmin;
 export const RegisterAdmin = registerAdmin;
 export const LoginAdmin = loginAdmin;
 export const VerifyAdminOtp = verifyAdminOtp;

@@ -59,6 +59,7 @@ type ApiResponse<T> =
 type CreateAdminResponse = ApiResponse<AdminResponse>;
 type LoginAdminResponse = ApiResponse<AdminResponse>;
 type VerifyAdminOtpResponse = ApiResponse<AdminResponse>;
+type CurrentAdminResponse = ApiResponse<AdminResponse>;
 type AddMedicineResponse = ApiResponse<StockMedicineResponse>;
 type ShowStockResponse = ApiResponse<StockMedicineResponse[]>;
 type LogoutResponse =
@@ -386,6 +387,44 @@ router.get<Record<string, never>, LogoutResponse>(
       res
         .status(500)
         .json({ success: false, message: "Internal Server Error" });
+    }
+  },
+);
+
+router.get<Record<string, never>, CurrentAdminResponse>(
+  "/me",
+  authMiddleware,
+  async (
+    req: Request<Record<string, never>, CurrentAdminResponse>,
+    res: Response<CurrentAdminResponse>,
+  ): Promise<void> => {
+    try {
+      const adminId = req.user?.id;
+
+      if (!adminId) {
+        sendError(res, 401, "Unauthorized");
+        return;
+      }
+
+      const admin = await prisma.adminRegi.findUnique({
+        where: {
+          id: adminId,
+        },
+      });
+
+      if (!admin) {
+        sendError(res, 404, "Admin not found");
+        return;
+      }
+
+      sendSuccess(res, 200, "Admin fetched successfully", {
+        id: admin.id,
+        adminName: admin.adminName,
+        email: admin.email,
+      });
+    } catch (error) {
+      console.error("Fetch admin failed:", error);
+      sendError(res, 500, "Internal Server Error");
     }
   },
 );

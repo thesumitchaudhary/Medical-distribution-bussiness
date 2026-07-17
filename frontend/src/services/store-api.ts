@@ -32,6 +32,7 @@ export type CreateStoreResponse =
     };
 
 export type LoginStoreResponse = CreateStoreResponse;
+export type CurrentStoreResponse = CreateStoreResponse;
 
 export type LogoutStoreResponse = {
   success: boolean;
@@ -39,7 +40,7 @@ export type LogoutStoreResponse = {
 };
 
 type StoreApiPath = "/create-store" | "/login";
-type StoreGetApiPath = "/logout";
+type StoreGetApiPath = "/logout" | "/me";
 
 
 const postStoreApi = async <TResponse, TPayload>(
@@ -104,7 +105,14 @@ export const logoutStore = async <
   TResponse = LogoutStoreResponse,
 >(): Promise<TResponse> =>
   getStoreApi<TResponse>("/logout", "Store logout failed:");
+
+export const getCurrentStore = async <
+  TResponse = CurrentStoreResponse,
+>(): Promise<TResponse> =>
+  getStoreApi<TResponse>("/me", "Fetch store account failed:");
+
 export const LogoutStore = logoutStore;
 
+export const GetCurrentStore = getCurrentStore;
 export const RegisterStore = registerStore;
 export const LoginStore = loginStore;
