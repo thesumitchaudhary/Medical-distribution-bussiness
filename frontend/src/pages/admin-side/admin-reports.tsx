@@ -16,6 +16,7 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
+import { DataTable, type DataTableColumn } from "@/components/data-table";
 import {
   BarChart3,
   CalendarDays,
@@ -263,6 +264,55 @@ export default function Page() {
     },
   ];
 
+  const salesColumns: DataTableColumn<SaleRecord>[] = [
+    {
+      id: "store",
+      header: "Store",
+      accessor: "store",
+      className: "font-medium",
+      sortable: true,
+    },
+    {
+      id: "product",
+      header: "Product",
+      accessor: "product",
+      className: "text-muted-foreground",
+      sortable: true,
+    },
+    {
+      id: "quantity",
+      header: "Quantity",
+      accessor: "quantity",
+      cell: (sale) => `${numberFormatter.format(sale.quantity)} units`,
+      sortable: true,
+    },
+    {
+      id: "date",
+      header: "Date",
+      accessor: "date",
+      className: "text-muted-foreground",
+      sortable: true,
+    },
+    {
+      id: "unitPrice",
+      header: "Unit Price",
+      accessor: "unitPrice",
+      className: "text-right",
+      headerClassName: "text-right",
+      cell: (sale) => currencyFormatter.format(sale.unitPrice),
+      sortable: true,
+    },
+    {
+      id: "total",
+      header: "Total",
+      className: "text-right font-medium",
+      headerClassName: "text-right",
+      cell: (sale) => currencyFormatter.format(getSaleTotal(sale)),
+      sortValue: (sale) => getSaleTotal(sale),
+      sortable: true,
+    },
+  ];
+
   const toggleTheme = () => {
     setTheme((currentTheme) => (currentTheme === "dark" ? "light" : "dark"));
   };
@@ -402,62 +452,14 @@ export default function Page() {
                   </div>
                 </div>
 
-                <div className="overflow-x-auto px-5 pb-5">
-                  <table className="w-full min-w-[820px] overflow-hidden rounded-xl text-left text-sm">
-                    <thead className="border-y bg-background/70 text-xs uppercase text-muted-foreground">
-                      <tr>
-                        <th className="px-4 py-3 font-medium">Store</th>
-                        <th className="px-4 py-3 font-medium">Product</th>
-                        <th className="px-4 py-3 font-medium">Quantity</th>
-                        <th className="px-4 py-3 font-medium">Date</th>
-                        <th className="px-4 py-3 text-right font-medium">
-                          Unit Price
-                        </th>
-                        <th className="px-4 py-3 text-right font-medium">
-                          Total
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y bg-background/40">
-                      {tableSales.map((sale) => (
-                        <tr
-                          className="transition-colors hover:bg-background/70"
-                          key={sale.id}
-                        >
-                          <td className="px-4 py-4 font-medium">
-                            {sale.store}
-                          </td>
-                          <td className="px-4 py-4 text-muted-foreground">
-                            {sale.product}
-                          </td>
-                          <td className="px-4 py-4">
-                            {numberFormatter.format(sale.quantity)} units
-                          </td>
-                          <td className="px-4 py-4 text-muted-foreground">
-                            {sale.date}
-                          </td>
-                          <td className="px-4 py-4 text-right">
-                            {currencyFormatter.format(sale.unitPrice)}
-                          </td>
-                          <td className="px-4 py-4 text-right font-medium">
-                            {currencyFormatter.format(getSaleTotal(sale))}
-                          </td>
-                        </tr>
-                      ))}
-
-                      {tableSales.length === 0 ? (
-                        <tr>
-                          <td
-                            className="px-4 py-10 text-center text-muted-foreground"
-                            colSpan={6}
-                          >
-                            No sales records found.
-                          </td>
-                        </tr>
-                      ) : null}
-                    </tbody>
-                  </table>
-                </div>
+                <DataTable
+                  className="px-5 pb-5"
+                  columns={salesColumns}
+                  data={tableSales}
+                  emptyMessage="No sales records found."
+                  getRowKey={(sale) => sale.id}
+                  minWidth={820}
+                />
               </div>
 
               <aside className="grid gap-4">

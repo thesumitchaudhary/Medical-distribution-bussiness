@@ -16,6 +16,7 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
+import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { Moon, PackageCheck, Sun } from "lucide-react";
 
 type Theme = "dark" | "light";
@@ -76,6 +77,67 @@ export default function Page() {
   });
 
   const isDark = theme === "dark";
+
+  const orderColumns: DataTableColumn<OrderRecord>[] = [
+    {
+      id: "id",
+      header: "Bill No.",
+      accessor: "id",
+      className: "text-muted-foreground",
+      sortable: true,
+    },
+    {
+      id: "store",
+      header: "Store",
+      accessor: "store",
+      className: "font-medium",
+      sortable: true,
+    },
+    {
+      id: "product",
+      header: "Line Items",
+      accessor: "product",
+      className: "text-muted-foreground",
+      sortable: true,
+    },
+    {
+      id: "quantity",
+      header: "Total",
+      accessor: "quantity",
+      sortable: true,
+    },
+    {
+      id: "date",
+      header: "Date",
+      accessor: "date",
+      className: "text-muted-foreground",
+      sortable: true,
+    },
+    {
+      id: "status",
+      header: "Status",
+      accessor: "status",
+      className: "text-center",
+      headerClassName: "text-center",
+      cell: (order) => (
+        <span
+          className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-medium ${getStatusClassName(
+            order.status,
+          )}`}
+        >
+          {order.status}
+        </span>
+      ),
+      sortable: true,
+    },
+    {
+      id: "pdf",
+      header: "View Pdf",
+      className: "text-center",
+      headerClassName: "text-center",
+      cell: () => <Button>View PDF</Button>,
+    },
+  ];
 
   const toggleTheme = () => {
     setTheme((currentTheme) => (currentTheme === "dark" ? "light" : "dark"));
@@ -143,55 +205,14 @@ export default function Page() {
                 <PackageCheck className="size-5 text-primary" />
               </div>
 
-              <div className="overflow-x-auto px-5 pb-5">
-                <table className="w-full min-w-[760px] overflow-hidden rounded-xl text-left text-sm">
-                  <thead className="border-y bg-background/70 text-xs uppercase text-muted-foreground">
-                    <tr>
-                      <th className="px-4 py-3 font-medium">Bill No.</th>
-                      <th className="px-4 py-3 font-medium">Store</th>
-                      <th className="px-4 py-3 font-medium">Line Items</th>
-                      <th className="px-4 py-3 font-medium">Total</th>
-                      <th className="px-4 py-3 font-medium">Date</th>
-                      <th className="px-4 py-3 font-medium">Status</th>
-                      <th className="px-4 py-3 text-center font-medium">
-                        View Pdf
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y bg-background/40">
-                    {orders.map((order) => (
-                      <tr
-                        className="transition-colors hover:bg-background/70"
-                        key={order.id}
-                      >
-                        <td className="px-4 py-4 text-muted-foreground">
-                          {order.id}
-                        </td>
-                        <td className="px-4 py-4 font-medium">{order.store}</td>
-                        <td className="px-4 py-4 text-muted-foreground">
-                          {order.product}
-                        </td>
-                        <td className="px-4 py-4">{order.quantity}</td>
-                        <td className="px-4 py-4 text-muted-foreground">
-                          {order.date}
-                        </td>
-                        <td className="px-4 py-4 text-center">
-                          <span
-                            className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-medium ${getStatusClassName(
-                              order.status,
-                            )}`}
-                          >
-                            {order.status}
-                          </span>
-                        </td>
-                        <td className="px-4 py-4 text-center">
-                          <Button>View PDF</Button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable
+                className="px-5 pb-5"
+                columns={orderColumns}
+                data={orders}
+                emptyMessage="No orders found"
+                getRowKey={(order) => order.id}
+                minWidth={760}
+              />
             </section>
           </div>
         </main>

@@ -24,6 +24,7 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
+import { DataTable, type DataTableColumn } from "@/components/data-table";
 import {
   CalendarDays,
   EllipsisVertical,
@@ -207,6 +208,82 @@ export default function Page() {
     setSelectedProductId(sale.productId);
     setQuantity(String(sale.quantity));
   };
+
+  const salesColumns: DataTableColumn<SaleRecord>[] = [
+    {
+      id: "product",
+      header: "Product",
+      accessor: "product",
+      className: "font-medium",
+      sortable: true,
+    },
+    {
+      id: "quantity",
+      header: "Quantity",
+      accessor: "quantity",
+      cell: (sale) => `${numberFormatter.format(sale.quantity)} units`,
+      sortable: true,
+    },
+    {
+      id: "date",
+      header: "Date",
+      accessor: "date",
+      className: "text-muted-foreground",
+      sortable: true,
+    },
+    {
+      id: "unitPrice",
+      header: "Unit Price",
+      accessor: "unitPrice",
+      className: "text-right",
+      headerClassName: "text-right",
+      cell: (sale) => currencyFormatter.format(sale.unitPrice),
+      sortable: true,
+    },
+    {
+      id: "total",
+      header: "Total",
+      className: "text-right font-medium",
+      headerClassName: "text-right",
+      cell: (sale) => currencyFormatter.format(getSaleTotal(sale)),
+      sortValue: (sale) => getSaleTotal(sale),
+      sortable: true,
+    },
+    {
+      id: "action",
+      header: "Action",
+      className: "text-right",
+      headerClassName: "text-right",
+      cell: (sale) => (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Open actions for ${sale.product}`}
+            >
+              <EllipsisVertical className="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-44">
+            <DropdownMenuLabel>Sale actions</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => duplicateSale(sale)}>
+              Duplicate sale
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              variant="destructive"
+              onSelect={() => deleteSale(sale.id)}
+            >
+              <Trash2 className="size-4" />
+              Delete sale
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ),
+    },
+  ];
 
   const toggleTheme = () => {
     setTheme((currentTheme) => (currentTheme === "dark" ? "light" : "dark"));
@@ -425,82 +502,14 @@ export default function Page() {
               </div>
 
               <div className="overflow-hidden rounded-lg border">
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[760px] text-left text-sm">
-                    <thead className="border-b bg-muted/40 text-xs uppercase text-muted-foreground">
-                      <tr>
-                        <th className="px-4 py-3 font-medium">Product</th>
-                        <th className="px-4 py-3 font-medium">Quantity</th>
-                        <th className="px-4 py-3 font-medium">Date</th>
-                        <th className="px-4 py-3 text-right font-medium">
-                          Unit Price
-                        </th>
-                        <th className="px-4 py-3 text-right font-medium">
-                          Total
-                        </th>
-                        <th className="px-4 py-3 text-right font-medium">
-                          Action
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {sales.map((sale) => (
-                        <tr
-                          className="transition-colors hover:bg-muted/40"
-                          key={sale.id}
-                        >
-                          <td className="px-4 py-4 font-medium">
-                            {sale.product}
-                          </td>
-                          <td className="px-4 py-4">
-                            {numberFormatter.format(sale.quantity)} units
-                          </td>
-                          <td className="px-4 py-4 text-muted-foreground">
-                            {sale.date}
-                          </td>
-                          <td className="px-4 py-4 text-right">
-                            {currencyFormatter.format(sale.unitPrice)}
-                          </td>
-                          <td className="px-4 py-4 text-right font-medium">
-                            {currencyFormatter.format(getSaleTotal(sale))}
-                          </td>
-                          <td className="px-4 py-4 text-right">
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  aria-label={`Open actions for ${sale.product}`}
-                                >
-                                  <EllipsisVertical className="size-4" />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end" className="w-44">
-                                <DropdownMenuLabel>
-                                  Sale actions
-                                </DropdownMenuLabel>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem
-                                  onSelect={() => duplicateSale(sale)}
-                                >
-                                  Duplicate sale
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  variant="destructive"
-                                  onSelect={() => deleteSale(sale.id)}
-                                >
-                                  <Trash2 className="size-4" />
-                                  Delete sale
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <DataTable
+                  columns={salesColumns}
+                  data={sales}
+                  emptyMessage="No sales found"
+                  getRowKey={(sale) => sale.id}
+                  minWidth={760}
+                  variant="bordered"
+                />
               </div>
             </section>
           </section>

@@ -15,6 +15,7 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
+import { DataTable, type DataTableColumn } from "@/components/data-table";
 import {
   CalendarDays,
   Clock3,
@@ -212,6 +213,51 @@ export default function Page() {
     },
   ];
 
+  const stockRequestColumns = useMemo<DataTableColumn<StockRequest>[]>(
+    () => [
+      {
+        id: "product",
+        header: "Product",
+        accessor: "product",
+        className: "font-medium",
+        sortable: true,
+      },
+      {
+        id: "quantity",
+        header: "Quantity",
+        accessor: "quantity",
+        cell: (request) =>
+          `${numberFormatter.format(request.quantity)} units`,
+        sortable: true,
+      },
+      {
+        id: "date",
+        header: "Date",
+        accessor: "date",
+        className: "text-muted-foreground",
+        sortable: true,
+      },
+      {
+        id: "status",
+        header: "Status",
+        accessor: "status",
+        headerClassName: "text-center",
+        className: "text-center",
+        cell: (request) => (
+          <span
+            className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-medium ${getRequestStatusClassName(
+              request.status,
+            )}`}
+          >
+            {request.status}
+          </span>
+        ),
+        sortable: true,
+      },
+    ],
+    [],
+  );
+
   const toggleTheme = () => {
     setTheme((currentTheme) => (currentTheme === "dark" ? "light" : "dark"));
   };
@@ -328,48 +374,14 @@ export default function Page() {
                   </div>
                   <PackageCheck className="size-5 text-primary" />
                 </div>
-
-                <div className="overflow-x-auto px-5 pb-5">
-                  <table className="w-full min-w-[640px] overflow-hidden rounded-xl text-left text-sm">
-                    <thead className="border-y bg-background/70 text-xs uppercase text-muted-foreground">
-                      <tr>
-                        <th className="px-4 py-3 font-medium">Product</th>
-                        <th className="px-4 py-3 font-medium">Quantity</th>
-                        <th className="px-4 py-3 font-medium">Date</th>
-                        <th className="px-4 py-3 text-center font-medium">
-                          Status
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y bg-background/40">
-                      {stockRequests.map((request) => (
-                        <tr
-                          className="transition-colors hover:bg-background/70"
-                          key={request.id}
-                        >
-                          <td className="px-4 py-4 font-medium">
-                            {request.product}
-                          </td>
-                          <td className="px-4 py-4">
-                            {numberFormatter.format(request.quantity)} units
-                          </td>
-                          <td className="px-4 py-4 text-muted-foreground">
-                            {request.date}
-                          </td>
-                          <td className="px-4 py-4 text-center">
-                            <span
-                              className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-medium ${getRequestStatusClassName(
-                                request.status,
-                              )}`}
-                            >
-                              {request.status}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <DataTable
+                  className="px-5 pb-5"
+                  columns={stockRequestColumns}
+                  data={stockRequests}
+                  emptyMessage="No stock requests found"
+                  getRowKey={(request) => request.id}
+                  minWidth={640}
+                />
               </div>
 
               <aside className="grid gap-4">

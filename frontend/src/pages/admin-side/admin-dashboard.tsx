@@ -14,6 +14,7 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
+import { DataTable, type DataTableColumn } from "@/components/data-table";
 import Chart from "../../components/chart";
 import {
   AlertTriangle,
@@ -230,6 +231,53 @@ export default function Page() {
     }));
   }, []);
 
+  const pendingRequestColumns: DataTableColumn<PendingRequest>[] = [
+    {
+      id: "store",
+      header: "Store",
+      accessor: "store",
+      className: "font-medium",
+      sortable: true,
+    },
+    {
+      id: "product",
+      header: "Product",
+      accessor: "product",
+      className: "text-muted-foreground",
+      sortable: true,
+    },
+    {
+      id: "quantity",
+      header: "Quantity",
+      accessor: "quantity",
+      sortable: true,
+    },
+    {
+      id: "date",
+      header: "Date",
+      accessor: "date",
+      className: "text-muted-foreground",
+      sortable: true,
+    },
+    {
+      id: "status",
+      header: "Status",
+      accessor: "status",
+      className: "text-center",
+      headerClassName: "text-center",
+      cell: (request) => (
+        <span
+          className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium ${getRequestStatusClassName(
+            request.status,
+          )}`}
+        >
+          {request.status}
+        </span>
+      ),
+      sortable: true,
+    },
+  ];
+
   const toggleTheme = () => {
     setTheme((currentTheme) => (currentTheme === "dark" ? "light" : "dark"));
   };
@@ -400,50 +448,14 @@ export default function Page() {
                   <Clock3 className="size-5 text-primary" />
                 </div>
 
-                <div className="overflow-x-auto px-5 pb-5">
-                  <table className="w-full min-w-[720px] overflow-hidden rounded-xl text-left text-sm">
-                    <thead className="border-y bg-background/70 text-xs uppercase text-muted-foreground">
-                      <tr>
-                        <th className="px-4 py-3 font-medium">Store</th>
-                        <th className="px-4 py-3 font-medium">Product</th>
-                        <th className="px-4 py-3 font-medium">Quantity</th>
-                        <th className="px-4 py-3 font-medium">Date</th>
-                        <th className="px-4 py-3 text-center font-medium">
-                          Status
-                        </th>
-                      </tr>
-                    </thead>
-
-                    <tbody className="divide-y bg-background/40">
-                      {pendingRequests.map((request) => (
-                        <tr
-                          className="transition-colors hover:bg-background/70"
-                          key={request.id}
-                        >
-                          <td className="px-4 py-4 font-medium">
-                            {request.store}
-                          </td>
-                          <td className="px-4 py-4 text-muted-foreground">
-                            {request.product}
-                          </td>
-                          <td className="px-4 py-4">{request.quantity}</td>
-                          <td className="px-4 py-4 text-muted-foreground">
-                            {request.date}
-                          </td>
-                          <td className="px-4 py-4 text-center">
-                            <span
-                              className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium ${getRequestStatusClassName(
-                                request.status,
-                              )}`}
-                            >
-                              {request.status}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <DataTable
+                  className="px-5 pb-5"
+                  columns={pendingRequestColumns}
+                  data={pendingRequests}
+                  emptyMessage="No pending requests found"
+                  getRowKey={(request) => request.id}
+                  minWidth={720}
+                />
               </div>
 
               <div className="min-h-[420px] rounded-xl bg-muted/50 p-5">

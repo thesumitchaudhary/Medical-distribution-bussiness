@@ -23,6 +23,7 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
+import { DataTable, type DataTableColumn } from "@/components/data-table";
 import {
   CheckCircle2,
   Clock3,
@@ -122,6 +123,93 @@ export default function Page() {
       totalBills: bills.length,
     };
   }, []);
+
+  const billColumns: DataTableColumn<BillRecord>[] = [
+    {
+      id: "id",
+      header: "Bill No.",
+      accessor: "id",
+      className: "font-medium",
+      sortable: true,
+    },
+    {
+      id: "items",
+      header: "Items",
+      accessor: "items",
+      cell: (bill) => `${numberFormatter.format(bill.items)} items`,
+      sortable: true,
+    },
+    {
+      id: "date",
+      header: "Date",
+      accessor: "date",
+      className: "text-muted-foreground",
+      sortable: true,
+    },
+    {
+      id: "dueDate",
+      header: "Due Date",
+      accessor: "dueDate",
+      className: "text-muted-foreground",
+      sortable: true,
+    },
+    {
+      id: "total",
+      header: "Total",
+      accessor: "total",
+      className: "text-right font-medium",
+      headerClassName: "text-right",
+      cell: (bill) => currencyFormatter.format(bill.total),
+      sortable: true,
+    },
+    {
+      id: "status",
+      header: "Status",
+      accessor: "status",
+      className: "text-center",
+      headerClassName: "text-center",
+      cell: (bill) => (
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${getBillStatusClassName(
+            bill.status,
+          )}`}
+        >
+          {getBillStatusIcon(bill.status)}
+          {bill.status}
+        </span>
+      ),
+      sortable: true,
+    },
+    {
+      id: "action",
+      header: "Action",
+      className: "text-right",
+      headerClassName: "text-right",
+      cell: (bill) => (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Open actions for ${bill.id}`}
+            >
+              <EllipsisVertical className="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-44">
+            <DropdownMenuLabel>Bill actions</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem>View bill</DropdownMenuItem>
+            <DropdownMenuItem>Download PDF</DropdownMenuItem>
+            <DropdownMenuItem disabled={bill.status === "Paid"}>
+              Mark as paid
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ),
+    },
+  ];
 
   const toggleTheme = () => {
     setTheme((currentTheme) => (currentTheme === "dark" ? "light" : "dark"));
@@ -254,86 +342,14 @@ export default function Page() {
             </div>
 
             <div className="overflow-hidden rounded-lg border">
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[820px] text-left text-sm">
-                  <thead className="border-b bg-muted/40 text-xs uppercase text-muted-foreground">
-                    <tr>
-                      <th className="px-4 py-3 font-medium">Bill No.</th>
-                      <th className="px-4 py-3 font-medium">Items</th>
-                      <th className="px-4 py-3 font-medium">Date</th>
-                      <th className="px-4 py-3 font-medium">Due Date</th>
-                      <th className="px-4 py-3 text-right font-medium">
-                        Total
-                      </th>
-                      <th className="px-4 py-3 text-center font-medium">
-                        Status
-                      </th>
-                      <th className="px-4 py-3 text-right font-medium">
-                        Action
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y">
-                    {bills.map((bill) => (
-                      <tr
-                        className="transition-colors hover:bg-muted/40"
-                        key={bill.id}
-                      >
-                        <td className="px-4 py-4 font-medium">{bill.id}</td>
-                        <td className="px-4 py-4">
-                          {numberFormatter.format(bill.items)} items
-                        </td>
-                        <td className="px-4 py-4 text-muted-foreground">
-                          {bill.date}
-                        </td>
-                        <td className="px-4 py-4 text-muted-foreground">
-                          {bill.dueDate}
-                        </td>
-                        <td className="px-4 py-4 text-right font-medium">
-                          {currencyFormatter.format(bill.total)}
-                        </td>
-                        <td className="px-4 py-4 text-center">
-                          <span
-                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${getBillStatusClassName(
-                              bill.status,
-                            )}`}
-                          >
-                            {getBillStatusIcon(bill.status)}
-                            {bill.status}
-                          </span>
-                        </td>
-                        <td className="px-4 py-4 text-right">
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-sm"
-                                aria-label={`Open actions for ${bill.id}`}
-                              >
-                                <EllipsisVertical className="size-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-44">
-                              <DropdownMenuLabel>
-                                Bill actions
-                              </DropdownMenuLabel>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem>View bill</DropdownMenuItem>
-                              <DropdownMenuItem>Download PDF</DropdownMenuItem>
-                              <DropdownMenuItem
-                                disabled={bill.status === "Paid"}
-                              >
-                                Mark as paid
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable
+                columns={billColumns}
+                data={bills}
+                emptyMessage="No bills found"
+                getRowKey={(bill) => bill.id}
+                minWidth={820}
+                variant="bordered"
+              />
             </div>
           </section>
         </main>

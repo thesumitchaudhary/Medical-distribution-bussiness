@@ -24,6 +24,7 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
+import { DataTable, type DataTableColumn } from "@/components/data-table";
 import {
   CheckCircle2,
   Clock3,
@@ -330,6 +331,92 @@ export default function Page() {
     setQuantity(String(request.quantity));
   };
 
+  const requestColumns: DataTableColumn<StockRequest>[] = [
+    {
+      id: "product",
+      header: "Product",
+      accessor: "product",
+      className: "font-medium",
+      sortable: true,
+    },
+    {
+      id: "quantity",
+      header: "Quantity",
+      accessor: "quantity",
+      cell: (request) =>
+        `${numberFormatter.format(request.quantity)} units`,
+      sortable: true,
+    },
+    {
+      id: "date",
+      header: "Date",
+      accessor: "date",
+      className: "text-muted-foreground",
+      sortable: true,
+    },
+    {
+      id: "estimatedCost",
+      header: "Estimated Cost",
+      className: "text-right font-medium",
+      headerClassName: "text-right",
+      cell: (request) =>
+        currencyFormatter.format(request.quantity * request.unitPrice),
+      sortValue: (request) => request.quantity * request.unitPrice,
+      sortable: true,
+    },
+    {
+      id: "status",
+      header: "Status",
+      accessor: "status",
+      className: "text-center",
+      headerClassName: "text-center",
+      cell: (request) => (
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${getStatusClassName(
+            request.status,
+          )}`}
+        >
+          {getStatusIcon(request.status)}
+          {request.status}
+        </span>
+      ),
+      sortable: true,
+    },
+    {
+      id: "action",
+      header: "Action",
+      className: "text-right",
+      headerClassName: "text-right",
+      cell: (request) => (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Open actions for ${request.product}`}
+            >
+              <EllipsisVertical className="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-44">
+            <DropdownMenuLabel>Request actions</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => duplicateRequest(request)}>
+              Duplicate request
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={request.status !== "Pending"}
+              onSelect={() => cancelRequest(request.id)}
+            >
+              Cancel request
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ),
+    },
+  ];
+
   const toggleTheme = () => {
     setTheme((currentTheme) => (currentTheme === "dark" ? "light" : "dark"));
   };
@@ -612,90 +699,14 @@ export default function Page() {
               </div>
 
               <div className="overflow-hidden rounded-lg border">
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[780px] text-left text-sm">
-                    <thead className="border-b bg-muted/40 text-xs uppercase text-muted-foreground">
-                      <tr>
-                        <th className="px-4 py-3 font-medium">Product</th>
-                        <th className="px-4 py-3 font-medium">Quantity</th>
-                        <th className="px-4 py-3 font-medium">Date</th>
-                        <th className="px-4 py-3 text-right font-medium">
-                          Estimated Cost
-                        </th>
-                        <th className="px-4 py-3 text-center font-medium">
-                          Status
-                        </th>
-                        <th className="px-4 py-3 text-right font-medium">
-                          Action
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {requests.map((request) => (
-                        <tr
-                          className="transition-colors hover:bg-muted/40"
-                          key={request.id}
-                        >
-                          <td className="px-4 py-4 font-medium">
-                            {request.product}
-                          </td>
-                          <td className="px-4 py-4">
-                            {numberFormatter.format(request.quantity)} units
-                          </td>
-                          <td className="px-4 py-4 text-muted-foreground">
-                            {request.date}
-                          </td>
-                          <td className="px-4 py-4 text-right font-medium">
-                            {currencyFormatter.format(
-                              request.quantity * request.unitPrice,
-                            )}
-                          </td>
-                          <td className="px-4 py-4 text-center">
-                            <span
-                              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${getStatusClassName(
-                                request.status,
-                              )}`}
-                            >
-                              {getStatusIcon(request.status)}
-                              {request.status}
-                            </span>
-                          </td>
-                          <td className="px-4 py-4 text-right">
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  aria-label={`Open actions for ${request.product}`}
-                                >
-                                  <EllipsisVertical className="size-4" />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end" className="w-44">
-                                <DropdownMenuLabel>
-                                  Request actions
-                                </DropdownMenuLabel>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem
-                                  onSelect={() => duplicateRequest(request)}
-                                >
-                                  Duplicate request
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  disabled={request.status !== "Pending"}
-                                  onSelect={() => cancelRequest(request.id)}
-                                >
-                                  Cancel request
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <DataTable
+                  columns={requestColumns}
+                  data={requests}
+                  emptyMessage="No stock requests found"
+                  getRowKey={(request) => request.id}
+                  minWidth={780}
+                  variant="bordered"
+                />
               </div>
             </section>
           </section>

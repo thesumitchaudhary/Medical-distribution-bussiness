@@ -24,6 +24,7 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
+import { DataTable, type DataTableColumn } from "@/components/data-table";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -267,6 +268,105 @@ export default function Page() {
       ),
     );
   };
+
+  const inventoryColumns: DataTableColumn<InventoryItem>[] = [
+    {
+      id: "no",
+      header: "No.",
+      className: "text-muted-foreground",
+      cell: (_item, index) => String(index + 1).padStart(2, "0"),
+    },
+    {
+      id: "product",
+      header: "Product",
+      accessor: "product",
+      cell: (item) => (
+        <>
+          <div className="font-medium text-foreground">{item.product}</div>
+          <div className="mt-1 text-xs text-muted-foreground">
+            Updated {item.updatedAt}
+          </div>
+        </>
+      ),
+      sortable: true,
+    },
+    {
+      id: "quantity",
+      header: "Quantity",
+      accessor: "quantity",
+      cell: (item) => `${numberFormatter.format(item.quantity)} units`,
+      sortable: true,
+    },
+    {
+      id: "price",
+      header: "Price / Unit",
+      accessor: "price",
+      cell: (item) => currencyFormatter.format(item.price),
+      sortable: true,
+    },
+    {
+      id: "value",
+      header: "Value",
+      className: "font-medium",
+      cell: (item) => currencyFormatter.format(item.quantity * item.price),
+      sortValue: (item) => item.quantity * item.price,
+      sortable: true,
+    },
+    {
+      id: "status",
+      header: "Status",
+      cell: (item) => {
+        const status = getStockStatus(item);
+
+        return (
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${getStatusClassName(
+              status,
+            )}`}
+          >
+            {status === "In stock" ? (
+              <CheckCircle2 className="size-3.5" />
+            ) : (
+              <AlertTriangle className="size-3.5" />
+            )}
+            {status}
+          </span>
+        );
+      },
+      sortValue: (item) => getStockStatus(item),
+      sortable: true,
+    },
+    {
+      id: "action",
+      header: "Action",
+      className: "text-right",
+      headerClassName: "text-right",
+      cell: (item) => (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Open actions for ${item.product}`}
+            >
+              <EllipsisVertical className="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuLabel>Stock actions</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => restockProduct(item.id, 100)}>
+              Restock 100 units
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => restockProduct(item.id, 500)}>
+              Restock 500 units
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ),
+    },
+  ];
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -603,117 +703,20 @@ export default function Page() {
                 </div>
               </div>
 
-              <div className="overflow-x-auto px-5 pb-5">
-                <table className="w-full min-w-[820px] overflow-hidden rounded-xl text-left text-sm">
-                  <thead className="border-y bg-background/70 text-xs uppercase text-muted-foreground">
-                    <tr>
-                      <th className="px-4 py-3 font-medium">No.</th>
-                      <th className="px-4 py-3 font-medium">Product</th>
-                      <th className="px-4 py-3 font-medium">Quantity</th>
-                      <th className="px-4 py-3 font-medium">Price / Unit</th>
-                      <th className="px-4 py-3 font-medium">Value</th>
-                      <th className="px-4 py-3 font-medium">Status</th>
-                      <th className="px-4 py-3 text-right font-medium">
-                        Action
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y bg-background/40">
-                    {filteredInventory.length === 0 ? (
-                      <tr>
-                        <td
-                          className="px-4 py-8 text-center text-muted-foreground"
-                          colSpan={7}
-                        >
-                          {showStockQuery.isPending
-                            ? "Loading stock..."
-                            : showStockQuery.isError
-                              ? "Stock could not be loaded."
-                              : "No stock available."}
-                        </td>
-                      </tr>
-                    ) : (
-                      filteredInventory.map((item, index) => {
-                      const status = getStockStatus(item);
-
-                      return (
-                        <tr
-                          key={item.id}
-                          className="transition-colors hover:bg-background/70"
-                        >
-                          <td className="px-4 py-4 text-muted-foreground">
-                            {String(index + 1).padStart(2, "0")}
-                          </td>
-                          <td className="px-4 py-4">
-                            <div className="font-medium text-foreground">
-                              {item.product}
-                            </div>
-                            <div className="mt-1 text-xs text-muted-foreground">
-                              Updated {item.updatedAt}
-                            </div>
-                          </td>
-                          <td className="px-4 py-4">
-                            {numberFormatter.format(item.quantity)} units
-                          </td>
-                          <td className="px-4 py-4">
-                            {currencyFormatter.format(item.price)}
-                          </td>
-                          <td className="px-4 py-4 font-medium">
-                            {currencyFormatter.format(
-                              item.quantity * item.price,
-                            )}
-                          </td>
-                          <td className="px-4 py-4">
-                            <span
-                              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${getStatusClassName(
-                                status,
-                              )}`}
-                            >
-                              {status === "In stock" ? (
-                                <CheckCircle2 className="size-3.5" />
-                              ) : (
-                                <AlertTriangle className="size-3.5" />
-                              )}
-                              {status}
-                            </span>
-                          </td>
-                          <td className="px-4 py-4 text-right">
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  aria-label={`Open actions for ${item.product}`}
-                                >
-                                  <EllipsisVertical className="size-4" />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end" className="w-48">
-                                <DropdownMenuLabel>
-                                  Stock actions
-                                </DropdownMenuLabel>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem
-                                  onSelect={() => restockProduct(item.id, 100)}
-                                >
-                                  Restock 100 units
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  onSelect={() => restockProduct(item.id, 500)}
-                                >
-                                  Restock 500 units
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </td>
-                        </tr>
-                      );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable
+                className="px-5 pb-5"
+                columns={inventoryColumns}
+                data={filteredInventory}
+                emptyMessage={
+                  showStockQuery.isPending
+                    ? "Loading stock..."
+                    : showStockQuery.isError
+                      ? "Stock could not be loaded."
+                      : "No stock available."
+                }
+                getRowKey={(item) => item.id}
+                minWidth={820}
+              />
             </section>
           </div>
         </main>

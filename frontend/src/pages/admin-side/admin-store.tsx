@@ -32,6 +32,7 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
+import { DataTable, type DataTableColumn } from "@/components/data-table";
 import {
   Building2,
   CircleDollarSign,
@@ -216,6 +217,123 @@ export default function Page() {
         .slice(0, 3),
     [storeRows],
   );
+
+  const storeColumns: DataTableColumn<StoreRecord>[] = [
+    {
+      id: "store",
+      header: "Store",
+      accessor: "storeName",
+      cell: (storeItem) => (
+        <>
+          <div className="font-medium text-foreground">
+            {storeItem.storeName}
+          </div>
+          <div className="mt-1 text-xs text-muted-foreground">
+            Last order {storeItem.lastOrder}
+          </div>
+        </>
+      ),
+      sortable: true,
+    },
+    {
+      id: "owner",
+      header: "Owner",
+      accessor: "ownerName",
+      cell: (storeItem) => (
+        <div className="inline-flex items-center gap-2">
+          <UserRound className="size-4 text-muted-foreground" />
+          {storeItem.ownerName}
+        </div>
+      ),
+      sortable: true,
+    },
+    {
+      id: "contact",
+      header: "Contact",
+      accessor: "ownerNumber",
+      cell: (storeItem) => (
+        <div className="inline-flex items-center gap-2 text-muted-foreground">
+          <Phone className="size-4" />
+          {storeItem.ownerNumber}
+        </div>
+      ),
+      sortable: true,
+    },
+    {
+      id: "address",
+      header: "Address",
+      accessor: "address",
+      cell: (storeItem) => (
+        <div className="inline-flex max-w-60 items-center gap-2 text-muted-foreground">
+          <MapPin className="size-4 shrink-0" />
+          <span className="truncate">{storeItem.address}</span>
+        </div>
+      ),
+      sortable: true,
+    },
+    {
+      id: "bill",
+      header: "Bill",
+      accessor: "bill",
+      className: "text-right font-medium",
+      headerClassName: "text-right",
+      cell: (storeItem) => currencyFormatter.format(storeItem.bill),
+      sortable: true,
+    },
+    {
+      id: "sales",
+      header: "Sales",
+      accessor: "sales",
+      className: "text-center",
+      headerClassName: "text-center",
+      cell: (storeItem) => numberFormatter.format(storeItem.sales),
+      sortable: true,
+    },
+    {
+      id: "status",
+      header: "Status",
+      accessor: "status",
+      className: "text-center",
+      headerClassName: "text-center",
+      cell: (storeItem) => (
+        <span
+          className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-medium ${getStatusClassName(
+            storeItem.status,
+          )}`}
+        >
+          {storeItem.status}
+        </span>
+      ),
+      sortable: true,
+    },
+    {
+      id: "action",
+      header: "Action",
+      className: "text-right",
+      headerClassName: "text-right",
+      cell: (storeItem) => (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Open actions for ${storeItem.storeName}`}
+            >
+              <EllipsisVertical className="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-44">
+            <DropdownMenuLabel>Store actions</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem>View details</DropdownMenuItem>
+            <DropdownMenuItem>Edit store</DropdownMenuItem>
+            <DropdownMenuItem>Record payment</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ),
+    },
+  ];
 
   const toggleTheme = () => {
     setTheme((currentTheme) => (currentTheme === "dark" ? "light" : "dark"));
@@ -676,110 +794,14 @@ export default function Page() {
                   </div>
                 </div>
 
-                <div className="overflow-x-auto px-5 pb-5">
-                  <table className="w-full min-w-[980px] overflow-hidden rounded-xl text-left text-sm">
-                    <thead className="border-y bg-background/70 text-xs uppercase text-muted-foreground">
-                      <tr>
-                        <th className="px-4 py-3 font-medium">Store</th>
-                        <th className="px-4 py-3 font-medium">Owner</th>
-                        <th className="px-4 py-3 font-medium">Contact</th>
-                        <th className="px-4 py-3 font-medium">Address</th>
-                        <th className="px-4 py-3 text-right font-medium">
-                          Bill
-                        </th>
-                        <th className="px-4 py-3 text-center font-medium">
-                          Sales
-                        </th>
-                        <th className="px-4 py-3 text-center font-medium">
-                          Status
-                        </th>
-                        <th className="px-4 py-3 text-right font-medium">
-                          Action
-                        </th>
-                      </tr>
-                    </thead>
-
-                    <tbody className="divide-y bg-background/40">
-                      {filteredStores.map((storeItem) => (
-                        <tr
-                          className="transition-colors hover:bg-background/70"
-                          key={storeItem.id}
-                        >
-                          <td className="px-4 py-4">
-                            <div className="font-medium text-foreground">
-                              {storeItem.storeName}
-                            </div>
-                            <div className="mt-1 text-xs text-muted-foreground">
-                              Last order {storeItem.lastOrder}
-                            </div>
-                          </td>
-                          <td className="px-4 py-4">
-                            <div className="inline-flex items-center gap-2">
-                              <UserRound className="size-4 text-muted-foreground" />
-                              {storeItem.ownerName}
-                            </div>
-                          </td>
-                          <td className="px-4 py-4">
-                            <div className="inline-flex items-center gap-2 text-muted-foreground">
-                              <Phone className="size-4" />
-                              {storeItem.ownerNumber}
-                            </div>
-                          </td>
-                          <td className="px-4 py-4">
-                            <div className="inline-flex max-w-60 items-center gap-2 text-muted-foreground">
-                              <MapPin className="size-4 shrink-0" />
-                              <span className="truncate">
-                                {storeItem.address}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="px-4 py-4 text-right font-medium">
-                            {currencyFormatter.format(storeItem.bill)}
-                          </td>
-                          <td className="px-4 py-4 text-center">
-                            {numberFormatter.format(storeItem.sales)}
-                          </td>
-                          <td className="px-4 py-4 text-center">
-                            <span
-                              className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-medium ${getStatusClassName(
-                                storeItem.status,
-                              )}`}
-                            >
-                              {storeItem.status}
-                            </span>
-                          </td>
-                          <td className="px-4 py-4 text-right">
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  aria-label={`Open actions for ${storeItem.storeName}`}
-                                >
-                                  <EllipsisVertical className="size-4" />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end" className="w-44">
-                                <DropdownMenuLabel>
-                                  Store actions
-                                </DropdownMenuLabel>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem>
-                                  View details
-                                </DropdownMenuItem>
-                                <DropdownMenuItem>Edit store</DropdownMenuItem>
-                                <DropdownMenuItem>
-                                  Record payment
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <DataTable
+                  className="px-5 pb-5"
+                  columns={storeColumns}
+                  data={filteredStores}
+                  emptyMessage="No stores found"
+                  getRowKey={(storeItem) => storeItem.id}
+                  minWidth={980}
+                />
               </div>
 
               <aside className="grid gap-4">

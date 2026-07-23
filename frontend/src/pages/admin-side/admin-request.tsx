@@ -23,6 +23,7 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
+import { DataTable, type DataTableColumn } from "@/components/data-table";
 import {
   CheckCircle2,
   Clock3,
@@ -104,6 +105,86 @@ export default function Page() {
     }),
     [],
   );
+
+  const orderColumns: DataTableColumn<OrderRecord>[] = [
+    {
+      id: "no",
+      header: "No.",
+      className: "text-muted-foreground",
+      cell: (_order, index) => String(index + 1).padStart(2, "0"),
+    },
+    {
+      id: "store",
+      header: "Store",
+      accessor: "store",
+      className: "font-medium",
+      sortable: true,
+    },
+    {
+      id: "product",
+      header: "Product",
+      accessor: "product",
+      className: "text-muted-foreground",
+      sortable: true,
+    },
+    {
+      id: "quantity",
+      header: "Quantity",
+      accessor: "quantity",
+      sortable: true,
+    },
+    {
+      id: "date",
+      header: "Date",
+      accessor: "date",
+      className: "text-muted-foreground",
+      sortable: true,
+    },
+    {
+      id: "status",
+      header: "Status",
+      accessor: "status",
+      className: "text-center",
+      headerClassName: "text-center",
+      cell: (order) => (
+        <span
+          className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-medium ${getStatusClassName(
+            order.status,
+          )}`}
+        >
+          {order.status}
+        </span>
+      ),
+      sortable: true,
+    },
+    {
+      id: "action",
+      header: "Action",
+      className: "text-right",
+      headerClassName: "text-right",
+      cell: (order) => (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Open actions for ${order.store}`}
+            >
+              <EllipsisVertical className="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-44">
+            <DropdownMenuLabel>Order actions</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem>Accept order</DropdownMenuItem>
+            <DropdownMenuItem>Reject order</DropdownMenuItem>
+            <DropdownMenuItem>View details</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ),
+    },
+  ];
 
   const toggleTheme = () => {
     setTheme((currentTheme) => (currentTheme === "dark" ? "light" : "dark"));
@@ -247,77 +328,14 @@ export default function Page() {
                 <PackageCheck className="size-5 text-primary" />
               </div>
 
-              <div className="overflow-x-auto px-5 pb-5">
-                <table className="w-full min-w-[760px] overflow-hidden rounded-xl text-left text-sm">
-                  <thead className="border-y bg-background/70 text-xs uppercase text-muted-foreground">
-                    <tr>
-                      <th className="px-4 py-3 font-medium">No.</th>
-                      <th className="px-4 py-3 font-medium">Store</th>
-                      <th className="px-4 py-3 font-medium">Product</th>
-                      <th className="px-4 py-3 font-medium">Quantity</th>
-                      <th className="px-4 py-3 font-medium">Date</th>
-                      <th className="px-4 py-3 text-center font-medium">
-                        Status
-                      </th>
-                      <th className="px-4 py-3 text-right font-medium">
-                        Action
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y bg-background/40">
-                    {orders.map((order, index) => (
-                      <tr
-                        className="transition-colors hover:bg-background/70"
-                        key={order.id}
-                      >
-                        <td className="px-4 py-4 text-muted-foreground">
-                          {String(index + 1).padStart(2, "0")}
-                        </td>
-                        <td className="px-4 py-4 font-medium">{order.store}</td>
-                        <td className="px-4 py-4 text-muted-foreground">
-                          {order.product}
-                        </td>
-                        <td className="px-4 py-4">{order.quantity}</td>
-                        <td className="px-4 py-4 text-muted-foreground">
-                          {order.date}
-                        </td>
-                        <td className="px-4 py-4 text-center">
-                          <span
-                            className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-medium ${getStatusClassName(
-                              order.status,
-                            )}`}
-                          >
-                            {order.status}
-                          </span>
-                        </td>
-                        <td className="px-4 py-4 text-right">
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-sm"
-                                aria-label={`Open actions for ${order.store}`}
-                              >
-                                <EllipsisVertical className="size-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-44">
-                              <DropdownMenuLabel>
-                                Order actions
-                              </DropdownMenuLabel>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem>Accept order</DropdownMenuItem>
-                              <DropdownMenuItem>Reject order</DropdownMenuItem>
-                              <DropdownMenuItem>View details</DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable
+                className="px-5 pb-5"
+                columns={orderColumns}
+                data={orders}
+                emptyMessage="No order requests found"
+                getRowKey={(order) => order.id}
+                minWidth={760}
+              />
             </section>
           </div>
         </main>

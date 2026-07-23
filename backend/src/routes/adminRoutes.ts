@@ -4,7 +4,13 @@ import type { CookieOptions, Request, Response } from "express";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { Prisma as prisma } from "../libs/prisma.ts";
-import { UserRole } from "../generated/prisma/enums.ts";
+import {
+  OrderStatus,
+  UserRole,
+  type OrderStatus as OrderStatusType,
+} from "../generated/prisma/enums.ts";
+import type { Prisma as PrismaTypes } from "../generated/prisma/client.ts";
+import type { OrderItemFindManyArgs } from "../generated/prisma/models.ts";
 import { SendverificationCode } from "../helper/sendVerificationMail.ts";
 import authMiddleware from "../middleware/authMiddleware.ts";
 
@@ -40,6 +46,16 @@ type AddMedicineRequestBody = {
   expiryDate?: unknown;
 };
 
+type EmptyParams = Record<string, never>;
+
+type UpdateOrderParams = {
+  id: string;
+};
+
+type UpdateOrderStatusRequestBody = {
+  status?: unknown;
+};
+
 type AdminResponse = {
   id: string;
   adminName: string;
@@ -53,6 +69,31 @@ type StockMedicineResponse = {
   price: number;
   createdAt: string;
   updatedAt: string;
+};
+
+type StoreOrderJoinResponse = {
+  id: string;
+  orderNumber: string;
+  storeId: string;
+  totalAmount: number;
+  status: OrderStatusType;
+  createdAt: string;
+  updatedAt: string;
+};
+
+type StoreOrderItemJoinResponse = {
+  id: string;
+  orderId: string;
+  medicineId: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  order: StoreOrderJoinResponse;
+};
+
+type UpdateOrderStatusResponseData = {
+  id: string;
+  status: OrderStatusType;
 };
 
 type ApiResponse<T> =
@@ -72,6 +113,8 @@ type VerifyAdminOtpResponse = ApiResponse<AdminResponse>;
 type CurrentAdminResponse = ApiResponse<AdminResponse>;
 type AddMedicineResponse = ApiResponse<StockMedicineResponse>;
 type ShowStockResponse = ApiResponse<StockMedicineResponse[]>;
+type ShowStoreOrderResponse = ApiResponse<StoreOrderItemJoinResponse[]>;
+type UpdateOrderStatusResponse = ApiResponse<UpdateOrderStatusResponseData>;
 type LogoutResponse =
   | {
       success: true;
@@ -141,6 +184,12 @@ const isPrismaUniqueError = (error: unknown): boolean =>
   "code" in error &&
   (error as { code?: unknown }).code === "P2002";
 
+const isOrderStatus = (value: unknown): value is OrderStatusType =>
+  typeof value === "string" &&
+  (Object.values(OrderStatus) as OrderStatusType[]).includes(
+    value as OrderStatusType,
+  );
+
 const getJwtSecret = (): string => {
   const jwtSecret = process.env.JWTSECRET?.trim();
 
@@ -207,6 +256,45 @@ const mapMedicineToStockResponse = (medicine: {
   price: medicine.sellingPrice,
   createdAt: medicine.createdAt.toISOString(),
   updatedAt: medicine.updatedAt.toISOString(),
+});
+
+const findOrderItems = <TArgs extends OrderItemFindManyArgs>(
+  args: PrismaTypes.SelectSubset<TArgs, OrderItemFindManyArgs>,
+) =>
+  prisma.orderItem.findMany<TArgs>(args);
+
+const mapOrderItemToJoinResponse = (orderItem: {
+  id: string;
+  orderId: string;
+  medicineId: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  order: {
+    id: string;
+    orderNumber: string;
+    storeId: string;
+    totalAmount: number;
+    status: OrderStatusType;
+    createdAt: Date;
+    updatedAt: Date;
+  };
+}): StoreOrderItemJoinResponse => ({
+  id: orderItem.id,
+  orderId: orderItem.orderId,
+  medicineId: orderItem.medicineId,
+  quantity: orderItem.quantity,
+  unitPrice: orderItem.unitPrice,
+  totalPrice: orderItem.totalPrice,
+  order: {
+    id: orderItem.order.id,
+    orderNumber: orderItem.order.orderNumber,
+    storeId: orderItem.order.storeId,
+    totalAmount: orderItem.order.totalAmount,
+    status: orderItem.order.status,
+    createdAt: orderItem.order.createdAt.toISOString(),
+    updatedAt: orderItem.order.updatedAt.toISOString(),
+  },
 });
 
 router.post<Record<string, never>, CreateAdminResponse, CreateAdminRequestBody>(
@@ -612,11 +700,96 @@ router.get<Record<string, never>, ShowStockResponse>(
   },
 );
 
-router.put("/update-order/:id", (req: Request, res: Response) => {
-  try{}
-  catch(error){
-    console.log()
-  }
-});
+router.get<EmptyParams, ShowStoreOrderResponse>(
+  "/show-store-order",
+  authMiddleware,
+  async (
+    _req: Request<EmptyParams, ShowStoreOrderResponse>,
+    res: Response<ShowStoreOrderResponse>,
+  ): Promise<void> => {
+    try {
+      const orderItems = await findOrderItems({
+        include: {
+          order: {
+            select: {
+              id: true,
+              orderNumber: true,
+              storeId: true,
+              totalAmount: true,
+              status: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          },
+        },
+        orderBy: {
+          order: {
+            createdAt: "desc",
+          },
+        },
+      });
+
+      sendSuccess(
+        res,
+        200,
+        "Store orders fetched successfully",
+        orderItems.map(mapOrderItemToJoinResponse),
+      );
+    } catch (error) {
+      console.error("Show store orders failed:", error);
+      sendError(res, 500, "Internal Server Error");
+    }
+  },
+);
+
+router.put<
+  UpdateOrderParams,
+  UpdateOrderStatusResponse,
+  UpdateOrderStatusRequestBody
+>(
+  "/update-order/:id",
+  authMiddleware,
+  async (
+    req: Request<
+      UpdateOrderParams,
+      UpdateOrderStatusResponse,
+      UpdateOrderStatusRequestBody
+    >,
+    res: Response<UpdateOrderStatusResponse>,
+  ): Promise<void> => {
+    try {
+      const { id } = req.params;
+      const { status } = req.body;
+
+      if (!isOrderStatus(status)) {
+        sendError(res, 400, "Invalid order status");
+        return;
+      }
+
+      const updatedOrder = await prisma.order.update({
+        where: {
+          id,
+        },
+        data: {
+          status,
+        },
+        select: {
+          id: true,
+          status: true,
+        },
+      });
+
+      sendSuccess(
+        res,
+        200,
+        "Order status updated successfully",
+        updatedOrder,
+      );
+    } catch (error) {
+      console.error("Update order status failed:", error);
+      sendError(res, 500, "Internal Server Error");
+    }
+  },
+);
 
 export default router;
