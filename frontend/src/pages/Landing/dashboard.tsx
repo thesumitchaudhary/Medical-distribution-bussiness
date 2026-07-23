@@ -23,7 +23,7 @@ import {
   CarouselNext,
   CarouselPrevious,
 } from "../../components/ui/carousel";
-import {useNavigate} from "react-router-dom";
+import { Button } from "@/components/ui/button";
 
 type Theme = "light" | "dark";
 
@@ -102,9 +102,6 @@ const Dashboard = () => {
   const [theme, setTheme] = useState<Theme>(() => {
     return localStorage.getItem("theme") === "dark" ? "dark" : "light";
   });
-
-  const navigate = useNavigate();
-
   const autoplay = useMemo(
     () =>
       Autoplay({
@@ -159,10 +156,10 @@ const Dashboard = () => {
           >
             <span
               className={`grid size-10 place-items-center rounded-lg ${
-                isDark ? "bg-amber-300 text-slate-950" : "bg-slate-950 text-white"
+                isDark ? "bg-green-800 text-slate-950" : "bg-green-300 text-white"
               }`}
             >
-              <Package className="size-5" />
+              <Package className={`size-5 ${isDark ? "text-white" : "text-black"}`} />
             </span>
             BISUPPLY
           </a>
@@ -186,25 +183,21 @@ const Dashboard = () => {
               aria-pressed={isDark}
               className={`grid size-10 place-items-center rounded-lg border ${subtleBorder} transition ${
                 isDark
-                  ? "bg-white/5 text-amber-300 hover:bg-white/10"
+                  ? "bg-white/5 text-green-700 hover:bg-white/10"
                   : "bg-white text-slate-800 hover:bg-slate-100"
               }`}
               onClick={toggleTheme}
             >
               {isDark ? <Sun className="size-5" /> : <Moon className="size-5" />}
             </button>
-            <button
+            <Button
               type="button"
-              className={`inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-semibold transition ${
-                isDark
-                  ? "bg-amber-300 text-slate-950 hover:bg-amber-200"
-                  : "bg-slate-950 text-white hover:bg-slate-800"
-              }`}
+              className={`inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-semibold transition`}
               onClick={openAuth}
             >
               Login
               <LogIn className="size-4" />
-            </button>
+            </Button>
             {/* <button onClick={()=> navigate("/user-dashboard")}>user side</button>
             <button onClick={()=> navigate("//admin-dashboard")}>admin side</button> */}
           </div>
@@ -246,18 +239,14 @@ const Dashboard = () => {
               >
                 {isDark ? <Sun className="size-5" /> : <Moon className="size-5" />}
               </button>
-              <button
+              <Button
                 type="button"
-                className={`inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold ${
-                  isDark
-                    ? "bg-amber-300 text-slate-950"
-                    : "bg-slate-950 text-white"
-                }`}
+                className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold"
                 onClick={openAuth}
               >
                 Login
                 <LogIn className="size-4" />
-              </button>
+              </Button>
             </div>
           </div>
         ) : null}
@@ -285,18 +274,14 @@ const Dashboard = () => {
                 easy to act on.
               </p>
               <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-                <button
+                <Button
                   type="button"
-                  className={`inline-flex h-12 items-center justify-center gap-2 rounded-lg px-5 text-sm font-bold transition ${
-                    isDark
-                      ? "bg-amber-300 text-slate-950 hover:bg-amber-200"
-                      : "bg-slate-950 text-white hover:bg-slate-800"
-                  }`}
+                  className="inline-flex h-12 items-center justify-center gap-2 rounded-lg px-5 text-sm font-bold transition"
                   onClick={openAuth}
                 >
                   Get started
                   <ArrowRight className="size-4" />
-                </button>
+                </Button>
                 <a
                   href="#features"
                   className={`inline-flex h-12 items-center justify-center rounded-lg border px-5 text-sm font-bold transition ${subtleBorder} ${
@@ -387,8 +372,8 @@ const Dashboard = () => {
                     <div
                       className={`grid size-11 place-items-center rounded-lg ${
                         isDark
-                          ? "bg-amber-300/15 text-amber-200"
-                          : "bg-amber-100 text-amber-700"
+                          ? "bg-green-800/70 text-white"
+                          : "bg-green-300 text-black"
                       }`}
                     >
                       <Icon className="size-5" />

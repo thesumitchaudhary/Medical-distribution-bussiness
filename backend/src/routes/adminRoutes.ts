@@ -4,6 +4,7 @@ import type { CookieOptions, Request, Response } from "express";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { Prisma as prisma } from "../libs/prisma.ts";
+import { UserRole } from "../generated/prisma/enums.ts";
 import { SendverificationCode } from "../helper/sendVerificationMail.ts";
 import authMiddleware from "../middleware/authMiddleware.ts";
 
@@ -28,8 +29,15 @@ type VerifyAdminOtpRequestBody = {
 
 type AddMedicineRequestBody = {
   productName?: unknown;
+  medicineName?: unknown;
+  company?: unknown;
+  batchNo?: unknown;
+  mrp?: unknown;
+  sellingPrice?: unknown;
+  stock?: unknown;
   quantity?: unknown;
   price?: unknown;
+  expiryDate?: unknown;
 };
 
 type AdminResponse = {
@@ -40,9 +48,11 @@ type AdminResponse = {
 
 type StockMedicineResponse = {
   id: string;
-  productName: string | null;
+  productName: string;
   quantity: number;
   price: number;
+  createdAt: string;
+  updatedAt: string;
 };
 
 type ApiResponse<T> =
@@ -157,6 +167,48 @@ const getTokenCookieOptions = (): CookieOptions => ({
   maxAge: 24 * 60 * 60 * 1000,
 });
 
+const UNVERIFIED_DATE = new Date(0);
+
+const toRequiredDate = (value: unknown): Date | null => {
+  if (value instanceof Date && Number.isFinite(value.getTime())) {
+    return value;
+  }
+
+  if (typeof value !== "string" || value.trim().length === 0) {
+    return null;
+  }
+
+  const date = new Date(value);
+
+  return Number.isFinite(date.getTime()) ? date : null;
+};
+
+const createAdminResponse = (user: {
+  id: string;
+  name: string;
+  email: string;
+}): AdminResponse => ({
+  id: user.id,
+  adminName: user.name,
+  email: user.email,
+});
+
+const mapMedicineToStockResponse = (medicine: {
+  id: string;
+  medicineName: string;
+  sellingPrice: number;
+  stock: number;
+  createdAt: Date;
+  updatedAt: Date;
+}): StockMedicineResponse => ({
+  id: medicine.id,
+  productName: medicine.medicineName,
+  quantity: medicine.stock,
+  price: medicine.sellingPrice,
+  createdAt: medicine.createdAt.toISOString(),
+  updatedAt: medicine.updatedAt.toISOString(),
+});
+
 router.post<Record<string, never>, CreateAdminResponse, CreateAdminRequestBody>(
   "/create-admin",
   async (
@@ -168,13 +220,13 @@ router.post<Record<string, never>, CreateAdminResponse, CreateAdminRequestBody>(
     res: Response<CreateAdminResponse>,
   ): Promise<void> => {
     try {
-      const adminName = toRequiredString(req.body.adminName);
+      const name = toRequiredString(req.body.adminName);
       const email = toRequiredString(req.body.email)?.toLowerCase() ?? null;
       const { password } = req.body;
       const confirmedPassword = req.body.confirmedPassword;
 
       if (
-        !adminName ||
+        !name ||
         !email ||
         !isRequiredPassword(password) ||
         !isRequiredPassword(confirmedPassword)
@@ -193,16 +245,17 @@ router.post<Record<string, never>, CreateAdminResponse, CreateAdminRequestBody>(
       const otp = Math.floor(100000 + Math.random() * 900000).toString();
       const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
-      const admin = await prisma.adminRegi.create({
+      const user = await prisma.user.create({
         data: {
-          adminName,
+          name,
           email,
           password: hash,
-          otps: {
-            create: {
-              otp,
-              expiresAt,
-            },
+          role: UserRole.ADMIN,
+          emailOtp: otp,
+          otpExpiresAt: expiresAt,
+          verified_at: UNVERIFIED_DATE,
+          admin: {
+            create: {},
           },
         },
       });
@@ -211,8 +264,8 @@ router.post<Record<string, never>, CreateAdminResponse, CreateAdminRequestBody>(
 
       const token = jwt.sign(
         {
-          id: admin.id,
-          role: "admin",
+          id: user.id,
+          role: user.role,
         },
         getJwtSecret(),
         {
@@ -222,14 +275,15 @@ router.post<Record<string, never>, CreateAdminResponse, CreateAdminRequestBody>(
 
       res.cookie("token", token, getTokenCookieOptions());
 
-      sendSuccess(res, 201, "Admin created successfully", {
-        id: admin.id,
-        adminName: admin.adminName,
-        email: admin.email,
-      });
+      sendSuccess(
+        res,
+        201,
+        "Admin created successfully",
+        createAdminResponse(user),
+      );
     } catch (error) {
       if (isPrismaUniqueError(error)) {
-        sendError(res, 409, "Admin name or email already exists");
+        sendError(res, 409, "Email already exists");
         return;
       }
 
@@ -262,52 +316,47 @@ router.post<
         return;
       }
 
-      const admin = await prisma.adminRegi.findUnique({
+      const user = await prisma.user.findUnique({
         where: {
           email,
         },
+        include: {
+          admin: true,
+        },
       });
 
-      if (!admin) {
+      if (!user || !user.admin || user.role !== UserRole.ADMIN) {
         sendError(res, 404, "Admin not found");
         return;
       }
 
-      const verificationOtp = await prisma.emailOTP.findFirst({
-        where: {
-          adminId: admin.id,
-          otp,
-          isUsed: false,
-        },
-        orderBy: {
-          createdAt: "desc",
-        },
-      });
-
-      if (!verificationOtp) {
+      if (user.emailOtp !== otp) {
         sendError(res, 401, "Invalid OTP");
         return;
       }
 
-      if (verificationOtp.expiresAt < new Date()) {
+      if (!user.otpExpiresAt || user.otpExpiresAt < new Date()) {
         sendError(res, 410, "OTP expired");
         return;
       }
 
-      await prisma.emailOTP.update({
+      const verifiedUser = await prisma.user.update({
         where: {
-          id: verificationOtp.id,
+          id: user.id,
         },
         data: {
-          isUsed: true,
+          emailOtp: null,
+          otpExpiresAt: null,
+          verified_at: new Date(),
         },
       });
 
-      sendSuccess(res, 200, "OTP verified successfully", {
-        id: admin.id,
-        adminName: admin.adminName,
-        email: admin.email,
-      });
+      sendSuccess(
+        res,
+        200,
+        "OTP verified successfully",
+        createAdminResponse(verifiedUser),
+      );
     } catch (error) {
       console.error("Verify admin OTP failed:", error);
       sendError(res, 500, "Internal Server Error");
@@ -330,18 +379,21 @@ router.post<Record<string, never>, LoginAdminResponse, LoginRequestBody>(
         return;
       }
 
-      const admin = await prisma.adminRegi.findUnique({
+      const user = await prisma.user.findUnique({
         where: {
           email,
         },
+        include: {
+          admin: true,
+        },
       });
 
-      if (!admin) {
+      if (!user || !user.admin || user.role !== UserRole.ADMIN) {
         sendError(res, 404, "Admin not found");
         return;
       }
 
-      const isMatch = await bcrypt.compare(password, admin.password);
+      const isMatch = await bcrypt.compare(password, user.password);
 
       if (!isMatch) {
         sendError(res, 401, "Invalid password");
@@ -350,8 +402,8 @@ router.post<Record<string, never>, LoginAdminResponse, LoginRequestBody>(
 
       const token = jwt.sign(
         {
-          id: admin.id,
-          role: "admin",
+          id: user.id,
+          role: user.role,
         },
         getJwtSecret(),
         {
@@ -361,11 +413,7 @@ router.post<Record<string, never>, LoginAdminResponse, LoginRequestBody>(
 
       res.cookie("token", token, getTokenCookieOptions());
 
-      sendSuccess(res, 200, "Login successful", {
-        id: admin.id,
-        adminName: admin.adminName,
-        email: admin.email,
-      });
+      sendSuccess(res, 200, "Login successful", createAdminResponse(user));
     } catch (error) {
       console.error("Login admin failed:", error);
       sendError(res, 500, "Internal Server Error");
@@ -399,29 +447,33 @@ router.get<Record<string, never>, CurrentAdminResponse>(
     res: Response<CurrentAdminResponse>,
   ): Promise<void> => {
     try {
-      const adminId = req.user?.id;
+      const userId = req.user?.id;
 
-      if (!adminId) {
+      if (!userId) {
         sendError(res, 401, "Unauthorized");
         return;
       }
 
-      const admin = await prisma.adminRegi.findUnique({
+      const user = await prisma.user.findUnique({
         where: {
-          id: adminId,
+          id: userId,
+        },
+        include: {
+          admin: true,
         },
       });
 
-      if (!admin) {
+      if (!user || !user.admin || user.role !== UserRole.ADMIN) {
         sendError(res, 404, "Admin not found");
         return;
       }
 
-      sendSuccess(res, 200, "Admin fetched successfully", {
-        id: admin.id,
-        adminName: admin.adminName,
-        email: admin.email,
-      });
+      sendSuccess(
+        res,
+        200,
+        "Admin fetched successfully",
+        createAdminResponse(user),
+      );
     } catch (error) {
       console.error("Fetch admin failed:", error);
       sendError(res, 500, "Internal Server Error");
@@ -441,24 +493,43 @@ router.post<Record<string, never>, AddMedicineResponse, AddMedicineRequestBody>(
     res: Response<AddMedicineResponse>,
   ): Promise<void> => {
     try {
-      const adminId = req.user?.id;
-      const productName = toRequiredString(req.body.productName);
-      const quantity = toRequiredPositiveInteger(req.body.quantity);
-      const price = toRequiredNumber(req.body.price);
+      const userId = req.user?.id;
+      const productName =
+        toRequiredString(req.body.medicineName) ??
+        toRequiredString(req.body.productName);
+      const quantity =
+        toRequiredPositiveInteger(req.body.stock) ??
+        toRequiredPositiveInteger(req.body.quantity);
+      const price =
+        toRequiredNumber(req.body.sellingPrice) ??
+        toRequiredNumber(req.body.price);
+      const mrp = toRequiredNumber(req.body.mrp) ?? price;
+      const company = toRequiredString(req.body.company) ?? "Unknown";
+      const batchNo = toRequiredString(req.body.batchNo) ?? "MANUAL";
+      const expiryDate =
+        toRequiredDate(req.body.expiryDate) ??
+        new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
 
-      if (!adminId) {
+      if (!userId) {
         sendError(res, 401, "Unauthorized");
         return;
       }
 
-      if (!productName || quantity === null || price === null || price < 0) {
+      if (
+        !productName ||
+        quantity === null ||
+        price === null ||
+        price < 0 ||
+        mrp === null ||
+        mrp < 0
+      ) {
         sendError(res, 400, "Product name, quantity, and price are mandatory");
         return;
       }
 
-      const admin = await prisma.adminRegi.findUnique({
+      const admin = await prisma.admin.findUnique({
         where: {
-          id: adminId,
+          userId,
         },
       });
 
@@ -467,21 +538,25 @@ router.post<Record<string, never>, AddMedicineResponse, AddMedicineRequestBody>(
         return;
       }
 
-      const addMedicine = await prisma.stockDetails.create({
+      const addMedicine = await prisma.medicine.create({
         data: {
           adminId: admin.id,
-          productName,
-          quantity,
-          price,
+          medicineName: productName,
+          company,
+          batchNo,
+          mrp,
+          sellingPrice: price,
+          stock: quantity,
+          expiryDate,
         },
       });
 
-      sendSuccess(res, 201, "Medicine added successfully", {
-        id: addMedicine.id,
-        productName: addMedicine.productName,
-        quantity: addMedicine.quantity,
-        price: addMedicine.price,
-      });
+      sendSuccess(
+        res,
+        201,
+        "Medicine added successfully",
+        mapMedicineToStockResponse(addMedicine),
+      );
     } catch (error) {
       console.error("Add medicine failed:", error);
       sendError(res, 500, "Internal Server Error");
@@ -497,28 +572,51 @@ router.get<Record<string, never>, ShowStockResponse>(
     res: Response<ShowStockResponse>,
   ): Promise<void> => {
     try {
-      const adminId = req.user?.id;
+      const userId = req.user?.id;
 
-      if (!adminId) {
+      if (!userId) {
         sendError(res, 401, "Unauthorized");
         return;
       }
 
-      const showStock = await prisma.stockDetails.findMany({
+      const admin = await prisma.admin.findUnique({
         where: {
-          adminId,
+          userId,
+        },
+      });
+
+      if (!admin) {
+        sendError(res, 404, "Admin is not available");
+        return;
+      }
+
+      const showStock = await prisma.medicine.findMany({
+        where: {
+          adminId: admin.id,
         },
         orderBy: {
           updatedAt: "desc",
         },
       });
 
-      sendSuccess(res, 200, "Stock shown successfully", showStock);
+      sendSuccess(
+        res,
+        200,
+        "Stock shown successfully",
+        showStock.map(mapMedicineToStockResponse),
+      );
     } catch (error) {
       console.error("Show Stock Failed:", error);
       sendError(res, 500, "Internal Server Error");
     }
   },
 );
+
+router.put("/update-order/:id", (req: Request, res: Response) => {
+  try{}
+  catch(error){
+    console.log()
+  }
+});
 
 export default router;

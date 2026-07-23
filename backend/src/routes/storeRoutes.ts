@@ -1,6 +1,7 @@
 import express from "express";
 import type { CookieOptions, Request, Response } from "express";
 import { Prisma as prisma } from "../libs/prisma.ts";
+import { UserRole, type OrderStatus } from "../generated/prisma/enums.ts";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { getJwtSecret } from "../config/jwt.ts";
@@ -12,6 +13,11 @@ type CreateStoreRequestBody = {
   storeName?: unknown;
   personName?: unknown;
   contact?: unknown;
+  gstNo?: unknown;
+  address?: unknown;
+  city?: unknown;
+  state?: unknown;
+  pincode?: unknown;
   email?: unknown;
   password?: unknown;
   confirmedPassword?: unknown;
@@ -24,6 +30,17 @@ type StoreResponse = {
   contact: string | null;
   email: string;
 };
+
+type ApiResponse<T> =
+  | {
+      success: true;
+      message: string;
+      data: T;
+    }
+  | {
+      success: false;
+      message: string;
+    };
 
 type CreateStoreResponse =
   | {
@@ -57,6 +74,80 @@ type BasicResponse = {
   message: string;
 };
 
+type EmptyParams = Record<string, never>;
+
+type ApiListResponse<T> =
+  | {
+      success: true;
+      message: string;
+      data: T[];
+    }
+  | {
+      success: false;
+      message: string;
+    };
+
+type StockMedicineResponse = {
+  id: string;
+  productName: string;
+  quantity: number;
+  price: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+type BuyMedicineRequestBody = {
+  medicineId?: unknown;
+  quantity?: unknown;
+  qauntity?: unknown;
+  unitPrice?: unknown;
+  totalPrice?: unknown;
+};
+
+type BuyMedicineResponseData = {
+  orderId: string;
+  orderNumber: string;
+  totalAmount: number;
+  item: {
+    id: string;
+    medicineId: string;
+    quantity: number;
+    unitPrice: number;
+    totalPrice: number;
+  };
+  medicine: StockMedicineResponse;
+};
+
+type BuyMedicineResponse = ApiResponse<BuyMedicineResponseData>;
+
+type ShowOrderMedicineResponse = {
+  id: string;
+  medicineName: string;
+  company: string;
+  sellingPrice: number;
+};
+
+type ShowOrderItemResponse = {
+  id: string;
+  medicineId: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  medicine: ShowOrderMedicineResponse;
+};
+
+type StoreOrderResponse = {
+  id: string;
+  orderNumber: string;
+  totalAmount: number;
+  status: OrderStatus;
+  createdAt: string;
+  updatedAt: string;
+  items: ShowOrderItemResponse[];
+};
+
+type ShowOrderResponse = ApiResponse<StoreOrderResponse[]>;
+
 const toRequiredString = (value: unknown): string | null => {
   if (typeof value === "string" && value.trim().length > 0) {
     return value.trim();
@@ -65,26 +156,56 @@ const toRequiredString = (value: unknown): string | null => {
   return null;
 };
 
-const toRequiredContact = (value: unknown): string | null => {
-  if (typeof value === "string" && value.trim().length > 0) {
-    return value.trim();
-  }
-
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return String(value);
-  }
-
-  return null;
-};
-
 const isRequiredPassword = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0;
+
+const toRequiredNumber = (value: unknown): number | null => {
+  const numericValue =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && value.trim().length > 0
+        ? Number(value)
+        : Number.NaN;
+
+  return Number.isFinite(numericValue) ? numericValue : null;
+};
+
+const toRequiredPositiveInteger = (value: unknown): number | null => {
+  const numericValue = toRequiredNumber(value);
+
+  if (
+    numericValue === null ||
+    !Number.isInteger(numericValue) ||
+    numericValue <= 0
+  ) {
+    return null;
+  }
+
+  return numericValue;
+};
 
 const isPrismaUniqueError = (error: unknown): boolean =>
   typeof error === "object" &&
   error !== null &&
   "code" in error &&
   (error as { code?: unknown }).code === "P2002";
+
+const sendSuccess = <T>(
+  res: Response<ApiResponse<T>>,
+  statusCode: number,
+  message: string,
+  data: T,
+): void => {
+  res.status(statusCode).json({ success: true, message, data });
+};
+
+const sendError = <T>(
+  res: Response<ApiResponse<T>>,
+  statusCode: number,
+  message: string,
+): void => {
+  res.status(statusCode).json({ success: false, message });
+};
 
 const getBaseTokenCookieOptions = (): CookieOptions => {
   const isProduction = process.env.NODE_ENV === "production";
@@ -100,6 +221,75 @@ const getBaseTokenCookieOptions = (): CookieOptions => {
 const getTokenCookieOptions = (): CookieOptions => ({
   ...getBaseTokenCookieOptions(),
   maxAge: 24 * 60 * 60 * 1000,
+});
+
+const createOrderNumber = (): string =>
+  `ORD-${Date.now()}-${Math.floor(100000 + Math.random() * 900000)}`;
+
+const areCurrencyValuesEqual = (firstValue: number, secondValue: number) =>
+  Math.abs(firstValue - secondValue) <= 0.01;
+
+const createStoreResponse = (user: {
+  id: string;
+  name: string;
+  email: string;
+  store: {
+    storeName: string;
+  } | null;
+}): StoreResponse => ({
+  id: user.id,
+  storeName: user.store?.storeName ?? null,
+  personName: user.name,
+  contact: null,
+  email: user.email,
+});
+
+const mapMedicineToStockResponse = (medicine: {
+  id: string;
+  medicineName: string;
+  sellingPrice: number;
+  stock: number;
+  createdAt: Date;
+  updatedAt: Date;
+}): StockMedicineResponse => ({
+  id: medicine.id,
+  productName: medicine.medicineName,
+  quantity: medicine.stock,
+  price: medicine.sellingPrice,
+  createdAt: medicine.createdAt.toISOString(),
+  updatedAt: medicine.updatedAt.toISOString(),
+});
+
+const mapOrderToResponse = (order: {
+  id: string;
+  orderNumber: string;
+  totalAmount: number;
+  status: OrderStatus;
+  createdAt: Date;
+  updatedAt: Date;
+  items: {
+    id: string;
+    medicineId: string;
+    quantity: number;
+    unitPrice: number;
+    totalPrice: number;
+    medicine: ShowOrderMedicineResponse;
+  }[];
+}): StoreOrderResponse => ({
+  id: order.id,
+  orderNumber: order.orderNumber,
+  totalAmount: order.totalAmount,
+  status: order.status,
+  createdAt: order.createdAt.toISOString(),
+  updatedAt: order.updatedAt.toISOString(),
+  items: order.items.map((item) => ({
+    id: item.id,
+    medicineId: item.medicineId,
+    quantity: item.quantity,
+    unitPrice: item.unitPrice,
+    totalPrice: item.totalPrice,
+    medicine: item.medicine,
+  })),
 });
 
 router.get<Record<string, never>, string>(
@@ -125,14 +315,17 @@ router.post<Record<string, never>, CreateStoreResponse, CreateStoreRequestBody>(
     try {
       const storeName = toRequiredString(req.body.storeName);
       const personName = toRequiredString(req.body.personName);
-      const contact = toRequiredContact(req.body.contact);
+      const gstNo = toRequiredString(req.body.gstNo);
+      const address = toRequiredString(req.body.address) ?? "Address not set";
+      const city = toRequiredString(req.body.city) ?? "Unknown";
+      const state = toRequiredString(req.body.state) ?? "Unknown";
+      const pincode = toRequiredString(req.body.pincode) ?? "000000";
       const email = toRequiredString(req.body.email)?.toLowerCase() ?? null;
       const { password } = req.body;
       const confirmedPassword = req.body.confirmedPassword;
       if (
         !storeName ||
         !personName ||
-        !contact ||
         !email ||
         !isRequiredPassword(password) ||
         !isRequiredPassword(confirmedPassword)
@@ -153,20 +346,33 @@ router.post<Record<string, never>, CreateStoreResponse, CreateStoreRequestBody>(
       const salt = await bcrypt.genSalt(10);
       const hash = await bcrypt.hash(password, salt);
 
-      const storeDetail = await prisma.storeDetails.create({
+      const user = await prisma.user.create({
         data: {
-          storeName,
-          personName,
-          contact,
+          name: personName,
           email,
           password: hash,
+          role: UserRole.STORE_OWNER,
+          verified_at: new Date(),
+          store: {
+            create: {
+              storeName,
+              gstNo,
+              address,
+              city,
+              state,
+              pincode,
+            },
+          },
+        },
+        include: {
+          store: true,
         },
       });
 
       const token = jwt.sign(
         {
-          id: storeDetail.id,
-          role: "store",
+          id: user.id,
+          role: user.role,
         },
         getJwtSecret(),
         {
@@ -179,13 +385,7 @@ router.post<Record<string, never>, CreateStoreResponse, CreateStoreRequestBody>(
       res.status(201).json({
         success: true,
         message: "Store created successfully",
-        data: {
-          id: storeDetail.id,
-          storeName: storeDetail.storeName,
-          personName: storeDetail.personName,
-          contact: storeDetail.contact,
-          email: storeDetail.email,
-        },
+        data: createStoreResponse(user),
       });
     } catch (error) {
       if (isPrismaUniqueError(error)) {
@@ -220,13 +420,16 @@ router.post<Record<string, never>, AuthResponse, LoginRequestBody>(
         return;
       }
 
-      const user = await prisma.storeDetails.findUnique({
+      const user = await prisma.user.findUnique({
         where: {
           email,
         },
+        include: {
+          store: true,
+        },
       });
 
-      if (!user) {
+      if (!user || !user.store || user.role !== UserRole.STORE_OWNER) {
         res.status(404).json({ success: false, message: "User not found" });
         return;
       }
@@ -241,7 +444,7 @@ router.post<Record<string, never>, AuthResponse, LoginRequestBody>(
       const token = jwt.sign(
         {
           id: user.id,
-          role: "store",
+          role: user.role,
         },
         getJwtSecret(),
         {
@@ -254,13 +457,7 @@ router.post<Record<string, never>, AuthResponse, LoginRequestBody>(
       res.status(200).json({
         success: true,
         message: "Login successful",
-        data: {
-          id: user.id,
-          storeName: user.storeName,
-          personName: user.personName,
-          contact: user.contact,
-          email: user.email,
-        },
+        data: createStoreResponse(user),
       });
     } catch (error) {
       console.error("Login failed:", error);
@@ -304,13 +501,16 @@ router.get<Record<string, never>, AuthResponse>(
         return;
       }
 
-      const user = await prisma.storeDetails.findUnique({
+      const user = await prisma.user.findUnique({
         where: {
           id,
         },
+        include: {
+          store: true,
+        },
       });
 
-      if (!user) {
+      if (!user || !user.store || user.role !== UserRole.STORE_OWNER) {
         res.status(404).json({ success: false, message: "User not found" });
         return;
       }
@@ -318,19 +518,262 @@ router.get<Record<string, never>, AuthResponse>(
       res.status(200).json({
         success: true,
         message: "User fetched successfully",
-        data: {
-          id: user.id,
-          storeName: user.storeName,
-          personName: user.personName,
-          contact: user.contact,
-          email: user.email,
-        },
+        data: createStoreResponse(user),
       });
     } catch (error) {
       console.error("Fetch user failed:", error);
       res
         .status(500)
         .json({ success: false, message: "Internal Server Error" });
+    }
+  },
+);
+
+router.get<EmptyParams, ApiListResponse<StockMedicineResponse>>(
+  "/show-medicine",
+  async (
+    _req: Request<EmptyParams, ApiListResponse<StockMedicineResponse>>,
+    res: Response<ApiListResponse<StockMedicineResponse>>,
+  ): Promise<void> => {
+    try {
+      const showMedicine = await prisma.medicine.findMany({
+        orderBy: {
+          updatedAt: "desc",
+        },
+      });
+
+      if (showMedicine.length === 0) {
+        res
+          .status(404)
+          .json({ success: false, message: "Medicine not in stock" });
+        return;
+      }
+
+      res.status(200).json({
+        success: true,
+        message: "Medicine fetched successfully",
+        data: showMedicine.map(mapMedicineToStockResponse),
+      });
+    } catch (error) {
+      console.error("Fetch medicine failed:", error);
+      res
+        .status(500)
+        .json({ success: false, message: "Internal Server Error" });
+    }
+  },
+);
+
+router.post<EmptyParams, BuyMedicineResponse, BuyMedicineRequestBody>(
+  "/buy-medicine",
+  authMiddleware,
+  async (
+    req: Request<EmptyParams, BuyMedicineResponse, BuyMedicineRequestBody>,
+    res: Response<BuyMedicineResponse>,
+  ): Promise<void> => {
+    try {
+      const userId = req.user?.id;
+      const medicineId = toRequiredString(req.body.medicineId);
+      const quantity = toRequiredPositiveInteger(
+        req.body.quantity ?? req.body.qauntity,
+      );
+      const unitPrice = toRequiredNumber(req.body.unitPrice);
+      const requestedTotalPrice = toRequiredNumber(req.body.totalPrice);
+
+      if (!userId) {
+        sendError(res, 401, "Unauthorized");
+        return;
+      }
+
+      if (
+        !medicineId ||
+        quantity === null ||
+        unitPrice === null ||
+        unitPrice < 0 ||
+        requestedTotalPrice === null ||
+        requestedTotalPrice < 0
+      ) {
+        sendError(
+          res,
+          400,
+          "Medicine, quantity, unit price, and total price are mandatory",
+        );
+        return;
+      }
+
+      const totalPrice = Number((quantity * unitPrice).toFixed(2));
+
+      if (!areCurrencyValuesEqual(requestedTotalPrice, totalPrice)) {
+        sendError(
+          res,
+          400,
+          "Total price does not match quantity and unit price",
+        );
+        return;
+      }
+
+      const store = await prisma.store.findUnique({
+        where: {
+          userId,
+        },
+      });
+
+      if (!store) {
+        sendError(res, 404, "Store not found");
+        return;
+      }
+
+      const medicine = await prisma.medicine.findUnique({
+        where: {
+          id: medicineId,
+        },
+      });
+
+      if (!medicine) {
+        sendError(res, 404, "Medicine not found");
+        return;
+      }
+
+      if (medicine.stock < quantity) {
+        sendError(res, 409, "Requested quantity is not available");
+        return;
+      }
+
+      const buyMedicine = await prisma.$transaction(async (transaction) => {
+        const stockUpdate = await transaction.medicine.updateMany({
+          where: {
+            id: medicineId,
+            stock: {
+              gte: quantity,
+            },
+          },
+          data: {
+            stock: {
+              decrement: quantity,
+            },
+          },
+        });
+
+        if (stockUpdate.count === 0) {
+          throw new Error("INSUFFICIENT_STOCK");
+        }
+
+        const order = await transaction.order.create({
+          data: {
+            orderNumber: createOrderNumber(),
+            storeId: store.id,
+            totalAmount: totalPrice,
+          },
+        });
+
+        const orderItem = await transaction.orderItem.create({
+          data: {
+            orderId: order.id,
+            medicineId,
+            quantity,
+            unitPrice,
+            totalPrice,
+          },
+        });
+
+        const updatedMedicine = await transaction.medicine.findUniqueOrThrow({
+          where: {
+            id: medicineId,
+          },
+        });
+
+        return {
+          order,
+          orderItem,
+          updatedMedicine,
+        };
+      });
+
+      sendSuccess(res, 201, "Ordered successfully", {
+        orderId: buyMedicine.order.id,
+        orderNumber: buyMedicine.order.orderNumber,
+        totalAmount: buyMedicine.order.totalAmount,
+        item: {
+          id: buyMedicine.orderItem.id,
+          medicineId: buyMedicine.orderItem.medicineId,
+          quantity: buyMedicine.orderItem.quantity,
+          unitPrice: buyMedicine.orderItem.unitPrice,
+          totalPrice: buyMedicine.orderItem.totalPrice,
+        },
+        medicine: mapMedicineToStockResponse(buyMedicine.updatedMedicine),
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message === "INSUFFICIENT_STOCK") {
+        sendError(res, 409, "Requested quantity is not available");
+        return;
+      }
+
+      console.log("Buy medicine failed:", error);
+      sendError(res, 500, "Internal Server Error");
+    }
+  },
+);
+
+router.get<EmptyParams, ShowOrderResponse>(
+  "/show-order",
+  authMiddleware,
+  async (
+    req: Request<EmptyParams, ShowOrderResponse>,
+    res: Response<ShowOrderResponse>,
+  ): Promise<void> => {
+    try {
+      const userId = req.user?.id;
+
+      if (!userId) {
+        sendError(res, 401, "Unauthorized");
+        return;
+      }
+
+      const store = await prisma.store.findUnique({
+        where: {
+          userId,
+        },
+        select: {
+          id: true,
+        },
+      });
+
+      if (!store) {
+        sendError(res, 404, "Store not found");
+        return;
+      }
+
+      const orders = await prisma.order.findMany({
+        where: {
+          storeId: store.id,
+        },
+        include: {
+          items: {
+            include: {
+              medicine: {
+                select: {
+                  id: true,
+                  medicineName: true,
+                  company: true,
+                  sellingPrice: true,
+                },
+              },
+            },
+          },
+        },
+        orderBy: {
+          createdAt: "desc",
+        },
+      });
+
+      sendSuccess(
+        res,
+        200,
+        "Orders fetched successfully",
+        orders.map(mapOrderToResponse),
+      );
+    } catch (error) {
+      console.log("Show Order Of medicine Failed", error);
+      sendError(res, 500, "Internal Server Error");
     }
   },
 );

@@ -159,7 +159,7 @@ export default function Page() {
                     </tr>
                   </thead>
                   <tbody className="divide-y bg-background/40">
-                    {orders.map((order, index) => (
+                    {orders.map((order) => (
                       <tr
                         className="transition-colors hover:bg-background/70"
                         key={order.id}

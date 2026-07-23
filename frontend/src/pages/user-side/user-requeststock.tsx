@@ -36,6 +36,17 @@ import {
   Sun,
   XCircle,
 } from "lucide-react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import axios from "axios";
+import {
+  BuyMedicine,
+  GetStoreOrders,
+  GetAvailableMedicine,
+  type AvailableMedicineResponse,
+  type ShowOrderResponse,
+  type StoreOrderResponse,
+  type StoreOrderStatus,
+} from "../../services/store-api";
 
 type Theme = "dark" | "light";
 type RequestStatus = "Pending" | "Approved" | "Rejected";
@@ -48,7 +59,7 @@ type Product = {
 };
 
 type StockRequest = {
-  id: number;
+  id: number | string;
   productId: string;
   product: string;
   quantity: number;
@@ -56,33 +67,6 @@ type StockRequest = {
   date: string;
   status: RequestStatus;
 };
-
-const products: Product[] = [
-  {
-    id: "paracetamol-500",
-    name: "Paracetamol 500mg",
-    unitPrice: 12,
-    availableUnits: 2000,
-  },
-  {
-    id: "amoxicillin-250",
-    name: "Amoxicillin 250mg",
-    unitPrice: 46,
-    availableUnits: 640,
-  },
-  {
-    id: "cetirizine-10",
-    name: "Cetirizine 10mg",
-    unitPrice: 8,
-    availableUnits: 900,
-  },
-  {
-    id: "pantoprazole-40",
-    name: "Pantoprazole 40mg",
-    unitPrice: 32,
-    availableUnits: 520,
-  },
-];
 
 const initialRequests: StockRequest[] = [
   {
@@ -139,27 +123,101 @@ const getStatusIcon = (status: RequestStatus) => {
   return <Clock3 className="size-3.5" />;
 };
 
+const mapOrderStatusToRequestStatus = (
+  status: StoreOrderStatus,
+): RequestStatus => {
+  if (status === "REJECTED" || status === "CANCELLED") {
+    return "Rejected";
+  }
+
+  if (status === "PENDING") {
+    return "Pending";
+  }
+
+  return "Approved";
+};
+
+const mapOrdersToStockRequests = (
+  orders: StoreOrderResponse[],
+): StockRequest[] =>
+  orders.flatMap((order) =>
+    order.items.map((item) => ({
+      id: item.id,
+      productId: item.medicineId,
+      product: item.medicine.medicineName,
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+      date: order.createdAt.slice(0, 10),
+      status: mapOrderStatusToRequestStatus(order.status),
+    })),
+  );
+
+const getStoreErrorMessage = (
+  error: unknown,
+  fallbackMessage: string,
+): string => {
+  if (axios.isAxiosError<{ message?: string }>(error)) {
+    return error.response?.data?.message ?? error.message;
+  }
+
+  if (error instanceof Error) {
+    return error.message;
+  }
+
+  return fallbackMessage;
+};
+
 export default function Page() {
   const [theme, setTheme] = useState<Theme>(() => {
     if (typeof window === "undefined") return "light";
     return localStorage.getItem("theme") === "dark" ? "dark" : "light";
   });
   const [requests, setRequests] = useState<StockRequest[]>(initialRequests);
-  const [selectedProductId, setSelectedProductId] = useState(products[0].id);
+  const [selectedProductId, setSelectedProductId] = useState("");
   const [quantity, setQuantity] = useState("");
+  const [formMessage, setFormMessage] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
   const isDark = theme === "dark";
 
+  const showOrderQuery = useQuery<ShowOrderResponse>({
+    queryKey: ["store", "orders"],
+    queryFn: () => GetStoreOrders(),
+  });
+
+  const showMedicineQuery = useQuery<AvailableMedicineResponse>({
+    queryKey: ["store", "available-medicine"],
+    queryFn: () => GetAvailableMedicine(),
+  });
+
+  const products = useMemo<Product[]>(() => {
+    const stockResponse = showMedicineQuery.data;
+
+    if (!stockResponse?.success) {
+      return [];
+    }
+
+    return stockResponse.data.map((medicine) => ({
+      id: medicine.id,
+      name: medicine.productName,
+      unitPrice: medicine.price,
+      availableUnits: medicine.quantity,
+    }));
+  }, [showMedicineQuery.data]);
+
   const selectedProduct = useMemo(
     () =>
-      products.find((product) => product.id === selectedProductId) ??
-      products[0],
-    [selectedProductId],
+      products.find((product) => product.id === selectedProductId) ?? null,
+    [products, selectedProductId],
   );
 
   const requestedQuantity = Number(quantity);
   const estimatedCost =
-    Number.isFinite(requestedQuantity) && requestedQuantity > 0
+    selectedProduct &&
+    Number.isFinite(requestedQuantity) &&
+    requestedQuantity > 0
       ? requestedQuantity * selectedProduct.unitPrice
       : 0;
 
@@ -187,28 +245,74 @@ export default function Page() {
     };
   }, [requests]);
 
+  const buyMedicineMutation = useMutation({
+    mutationFn: BuyMedicine,
+    onSuccess: (response, variables) => {
+      if (!response.success) {
+        setFormMessage({ type: "error", text: response.message });
+        return;
+      }
+
+      const product =
+        products.find((item) => item.id === variables.medicineId) ?? null;
+      const nextRequest: StockRequest = {
+        id: response.data.item.id,
+        productId: variables.medicineId,
+        product: product?.name ?? response.data.medicine.productName,
+        quantity: response.data.item.quantity,
+        unitPrice: response.data.item.unitPrice,
+        date: new Date().toISOString().slice(0, 10),
+        status: "Pending",
+      };
+
+      setRequests((currentRequests) => [nextRequest, ...currentRequests]);
+      setQuantity("");
+      setFormMessage({
+        type: "success",
+        text: `Order ${response.data.orderNumber} submitted successfully.`,
+      });
+      void showMedicineQuery.refetch();
+    },
+    onError: (error) => {
+      setFormMessage({
+        type: "error",
+        text: getStoreErrorMessage(error, "Medicine order failed"),
+      });
+    },
+  });
+
   const submitRequest = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (!Number.isFinite(requestedQuantity) || requestedQuantity <= 0) {
+    if (!selectedProduct) {
+      setFormMessage({ type: "error", text: "Select a medicine first" });
       return;
     }
 
-    const nextRequest: StockRequest = {
-      id: Date.now(),
-      productId: selectedProduct.id,
-      product: selectedProduct.name,
+    if (!Number.isFinite(requestedQuantity) || requestedQuantity <= 0) {
+      setFormMessage({ type: "error", text: "Enter a valid quantity" });
+      return;
+    }
+
+    if (requestedQuantity > selectedProduct.availableUnits) {
+      setFormMessage({
+        type: "error",
+        text: "Requested quantity is not available",
+      });
+      return;
+    }
+
+    buyMedicineMutation.mutate({
+      medicineId: selectedProduct.id,
       quantity: requestedQuantity,
       unitPrice: selectedProduct.unitPrice,
-      date: new Date().toISOString().slice(0, 10),
-      status: "Pending",
-    };
-
-    setRequests((currentRequests) => [nextRequest, ...currentRequests]);
-    setQuantity("");
+      totalPrice: Number(
+        (requestedQuantity * selectedProduct.unitPrice).toFixed(2),
+      ),
+    });
   };
 
-  const cancelRequest = (requestId: number) => {
+  const cancelRequest = (requestId: StockRequest["id"]) => {
     setRequests((currentRequests) =>
       currentRequests.map((request) =>
         request.id === requestId
@@ -235,7 +339,31 @@ export default function Page() {
     document.documentElement.classList.toggle("dark", isDark);
   }, [isDark, theme]);
 
+  useEffect(() => {
+    if (showOrderQuery.data?.success) {
+      setRequests(mapOrdersToStockRequests(showOrderQuery.data.data));
+    }
+  }, [showOrderQuery.data]);
+
+  useEffect(() => {
+    if (!selectedProductId && products.length > 0) {
+      setSelectedProductId(products[0].id);
+      return;
+    }
+
+    if (
+      selectedProductId &&
+      products.length > 0 &&
+      products.every((product) => product.id !== selectedProductId)
+    ) {
+      setSelectedProductId(products[0].id);
+    }
+  }, [products, selectedProductId]);
+
   const subtleBorder = isDark ? "border-white/10" : "border-slate-200";
+  const isSubmitting = buyMedicineMutation.isPending;
+  const isProductSelectDisabled =
+    showMedicineQuery.isLoading || products.length === 0 || isSubmitting;
 
   return (
     <SidebarProvider>
@@ -363,18 +491,33 @@ export default function Page() {
                   </label>
                   <select
                     id="product"
+                    disabled={isProductSelectDisabled}
                     value={selectedProductId}
-                    onChange={(event) =>
-                      setSelectedProductId(event.target.value)
-                    }
+                    onChange={(event) => {
+                      setSelectedProductId(event.target.value);
+                      setFormMessage(null);
+                    }}
                     className="h-9 w-full rounded-lg border border-input bg-input/30 px-3 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
                   >
-                    {products.map((product) => (
-                      <option key={product.id} value={product.id}>
-                        {product.name}
+                    {products.length === 0 ? (
+                      <option value="">
+                        {showMedicineQuery.isLoading
+                          ? "Loading medicines..."
+                          : "No medicines available"}
                       </option>
-                    ))}
+                    ) : (
+                      products.map((product) => (
+                        <option key={product.id} value={product.id}>
+                          {product.name}
+                        </option>
+                      ))
+                    )}
                   </select>
+                  {showMedicineQuery.isError ? (
+                    <p className="text-xs font-medium text-red-600">
+                      Could not load available medicines.
+                    </p>
+                  ) : null}
                 </div>
 
                 <div className="grid gap-2">
@@ -390,7 +533,11 @@ export default function Page() {
                     type="number"
                     value={quantity}
                     placeholder="e.g. 100"
-                    onChange={(event) => setQuantity(event.target.value)}
+                    disabled={!selectedProduct || isSubmitting}
+                    onChange={(event) => {
+                      setQuantity(event.target.value);
+                      setFormMessage(null);
+                    }}
                     required
                   />
                 </div>
@@ -413,7 +560,7 @@ export default function Page() {
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-muted-foreground">Unit price</span>
                     <span className="font-medium">
-                      {currencyFormatter.format(selectedProduct.unitPrice)}
+                      {currencyFormatter.format(selectedProduct?.unitPrice ?? 0)}
                     </span>
                   </div>
                   <div className="mt-3 flex items-center justify-between gap-3">
@@ -421,15 +568,34 @@ export default function Page() {
                       Warehouse stock
                     </span>
                     <span className="font-medium">
-                      {numberFormatter.format(selectedProduct.availableUnits)}{" "}
+                      {numberFormatter.format(
+                        selectedProduct?.availableUnits ?? 0,
+                      )}{" "}
                       units
                     </span>
                   </div>
                 </div>
 
-                <Button type="submit" size="lg" className="w-full">
+                {formMessage ? (
+                  <div
+                    className={`rounded-lg border p-3 text-sm font-medium ${
+                      formMessage.type === "success"
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                        : "border-red-200 bg-red-50 text-red-700"
+                    }`}
+                  >
+                    {formMessage.text}
+                  </div>
+                ) : null}
+
+                <Button
+                  type="submit"
+                  size="lg"
+                  className="w-full"
+                  disabled={!selectedProduct || isSubmitting}
+                >
                   <Send className="size-4" />
-                  Submit Request
+                  {isSubmitting ? "Submitting..." : "Submit Request"}
                 </Button>
               </form>
             </aside>

@@ -22,6 +22,13 @@ export type AddMedicineParams = {
   productName: string;
   quantity: number;
   price: number;
+  medicineName?: string;
+  company?: string;
+  batchNo?: string;
+  mrp?: number;
+  sellingPrice?: number;
+  stock?: number;
+  expiryDate?: string;
 };
 
 export type AdminResponse = {
@@ -32,11 +39,11 @@ export type AdminResponse = {
 
 export type StockMedicineResponse = {
   id: string;
-  productName: string | null;
+  productName: string;
   quantity: number;
   price: number;
-  createdAt?: string;
-  updatedAt?: string;
+  createdAt: string;
+  updatedAt: string;
 };
 
 export type ApiResponse<T> =
@@ -136,10 +143,28 @@ export const addMedicine = async ({
   productName,
   quantity,
   price,
+  medicineName = productName,
+  stock = quantity,
+  sellingPrice = price,
+  mrp = price,
+  company,
+  batchNo,
+  expiryDate,
 }: AddMedicineParams): Promise<AddMedicineResponse> =>
   postAdminApi<AddMedicineResponse, AddMedicineParams>(
     "/admin/add-medicine",
-    { productName, quantity, price },
+    {
+      productName,
+      medicineName,
+      quantity,
+      stock,
+      price,
+      sellingPrice,
+      mrp,
+      company,
+      batchNo,
+      expiryDate,
+    },
     "Add medicine failed:",
   );
 
