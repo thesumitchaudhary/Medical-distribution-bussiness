@@ -4,8 +4,11 @@ import type { CookieOptions, Request, Response } from "express";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { Prisma as prisma } from "../libs/prisma.ts";
+import { generateInvoice } from "../libs/generateInvoice.ts";
+import type { GeneratedInvoice } from "../libs/generateInvoice.ts";
 import {
   OrderStatus,
+  PaymentStatus,
   UserRole,
   type OrderStatus as OrderStatusType,
 } from "../generated/prisma/enums.ts";
@@ -14,7 +17,31 @@ import type { OrderItemFindManyArgs } from "../generated/prisma/models.ts";
 import { SendverificationCode } from "../helper/sendVerificationMail.ts";
 import authMiddleware from "../middleware/authMiddleware.ts";
 
+import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+
 const router = express.Router();
+
+const AWS_REGION = process.env.AWS_REGION ?? "ap-south-1";
+const S3_BUCKET_NAME = process.env.S3_BUCKET_NAME ?? "prakshal-file";
+const INVOICE_UPLOAD_PREFIX = "uploads/user-upload";
+
+const getRequiredEnv = (name: string): string => {
+  const value = process.env[name]?.trim();
+
+  if (!value) {
+    throw new Error(`${name} is missing`);
+  }
+
+  return value;
+};
+
+const s3Client = new S3Client({
+  region: AWS_REGION,
+  credentials: {
+    accessKeyId: getRequiredEnv("ACCESS_KEY"),
+    secretAccessKey: getRequiredEnv("SECRET_ACCESS_KEY"),
+  },
+});
 
 type CreateAdminRequestBody = {
   adminName?: unknown;
@@ -56,6 +83,11 @@ type UpdateOrderStatusRequestBody = {
   status?: unknown;
 };
 
+type GenerateInvoiceRequestBody = {
+  orderId?: unknown;
+  id?: unknown;
+};
+
 type AdminResponse = {
   id: string;
   adminName: string;
@@ -75,16 +107,28 @@ type StoreOrderJoinResponse = {
   id: string;
   orderNumber: string;
   storeId: string;
+  store: {
+    id: string;
+    storeName: string;
+  };
   totalAmount: number;
   status: OrderStatusType;
   createdAt: string;
   updatedAt: string;
 };
 
+type StoreOrderMedicineJoinResponse = {
+  id: string;
+  medicineName: string;
+  company: string;
+  sellingPrice: number;
+};
+
 type StoreOrderItemJoinResponse = {
   id: string;
   orderId: string;
   medicineId: string;
+  medicine: StoreOrderMedicineJoinResponse;
   quantity: number;
   unitPrice: number;
   totalPrice: number;
@@ -94,6 +138,24 @@ type StoreOrderItemJoinResponse = {
 type UpdateOrderStatusResponseData = {
   id: string;
   status: OrderStatusType;
+  invoice?: GeneratedOrderInvoiceResponse;
+};
+
+type GeneratedOrderInvoiceResponse = {
+  billId: string;
+  billNumber: string;
+  fileName: string;
+  filePath: string;
+  s3: UploadedInvoiceObjectResponse;
+  subtotal: number;
+  gst: number;
+  grandTotal: number;
+};
+
+type UploadedInvoiceObjectResponse = {
+  bucket: string;
+  key: string;
+  url: string;
 };
 
 type ApiResponse<T> =
@@ -115,6 +177,7 @@ type AddMedicineResponse = ApiResponse<StockMedicineResponse>;
 type ShowStockResponse = ApiResponse<StockMedicineResponse[]>;
 type ShowStoreOrderResponse = ApiResponse<StoreOrderItemJoinResponse[]>;
 type UpdateOrderStatusResponse = ApiResponse<UpdateOrderStatusResponseData>;
+type GenerateInvoiceResponse = ApiResponse<GeneratedOrderInvoiceResponse>;
 type LogoutResponse =
   | {
       success: true;
@@ -260,8 +323,7 @@ const mapMedicineToStockResponse = (medicine: {
 
 const findOrderItems = <TArgs extends OrderItemFindManyArgs>(
   args: PrismaTypes.SelectSubset<TArgs, OrderItemFindManyArgs>,
-) =>
-  prisma.orderItem.findMany<TArgs>(args);
+) => prisma.orderItem.findMany<TArgs>(args);
 
 const mapOrderItemToJoinResponse = (orderItem: {
   id: string;
@@ -274,15 +336,26 @@ const mapOrderItemToJoinResponse = (orderItem: {
     id: string;
     orderNumber: string;
     storeId: string;
+    store: {
+      id: string;
+      storeName: string;
+    };
     totalAmount: number;
     status: OrderStatusType;
     createdAt: Date;
     updatedAt: Date;
   };
+  medicine: {
+    id: string;
+    medicineName: string;
+    company: string;
+    sellingPrice: number;
+  };
 }): StoreOrderItemJoinResponse => ({
   id: orderItem.id,
   orderId: orderItem.orderId,
   medicineId: orderItem.medicineId,
+  medicine: orderItem.medicine,
   quantity: orderItem.quantity,
   unitPrice: orderItem.unitPrice,
   totalPrice: orderItem.totalPrice,
@@ -290,12 +363,179 @@ const mapOrderItemToJoinResponse = (orderItem: {
     id: orderItem.order.id,
     orderNumber: orderItem.order.orderNumber,
     storeId: orderItem.order.storeId,
+    store: orderItem.order.store,
     totalAmount: orderItem.order.totalAmount,
     status: orderItem.order.status,
     createdAt: orderItem.order.createdAt.toISOString(),
     updatedAt: orderItem.order.updatedAt.toISOString(),
   },
 });
+
+const roundCurrency = (value: number): number => Number(value.toFixed(2));
+
+const formatDisplayDate = (date: Date): string =>
+  new Intl.DateTimeFormat("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(date);
+
+const formatEnumLabel = (value: string): string =>
+  value
+    .toLowerCase()
+    .split("_")
+    .map((word) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`)
+    .join(" ");
+
+const createBillNumber = (orderNumber: string): string =>
+  `INV-${orderNumber.replace(/^ORD-/, "").replace(/[^a-zA-Z0-9-]/g, "-")}`;
+
+const buildStoreAddress = (store: {
+  address: string;
+  city: string;
+  state: string;
+  pincode: string;
+  gstNo: string | null;
+}): string[] =>
+  [
+    store.address,
+    `${store.city}, ${store.state} ${store.pincode}`,
+    store.gstNo ? `GST: ${store.gstNo}` : null,
+  ].filter((line): line is string => Boolean(line));
+
+const encodeS3Key = (key: string): string =>
+  key.split("/").map(encodeURIComponent).join("/");
+
+const createInvoiceS3Key = (fileName: string): string =>
+  `${INVOICE_UPLOAD_PREFIX}/${fileName}`;
+
+const uploadInvoiceToS3 = async (
+  invoice: GeneratedInvoice,
+): Promise<UploadedInvoiceObjectResponse> => {
+  const key = createInvoiceS3Key(invoice.fileName);
+
+  await s3Client.send(
+    new PutObjectCommand({
+      Bucket: S3_BUCKET_NAME,
+      Key: key,
+      Body: Buffer.from(invoice.pdfBytes),
+      ContentType: "application/pdf",
+      ContentDisposition: `inline; filename="${invoice.fileName}"`,
+    }),
+  );
+
+  return {
+    bucket: S3_BUCKET_NAME,
+    key,
+    url: `https://${S3_BUCKET_NAME}.s3.${AWS_REGION}.amazonaws.com/${encodeS3Key(
+      key,
+    )}`,
+  };
+};
+
+const generateInvoiceForAcceptedOrder = async (
+  orderId: string,
+): Promise<GeneratedOrderInvoiceResponse> => {
+  const order = await prisma.order.findUnique({
+    where: {
+      id: orderId,
+    },
+    include: {
+      store: {
+        include: {
+          user: {
+            select: {
+              email: true,
+            },
+          },
+        },
+      },
+      items: {
+        include: {
+          medicine: {
+            select: {
+              medicineName: true,
+            },
+          },
+        },
+      },
+      payment: {
+        select: {
+          status: true,
+        },
+      },
+    },
+  });
+
+  if (!order) {
+    throw new Error("ORDER_NOT_FOUND");
+  }
+
+  if (order.status !== OrderStatus.ACCEPTED) {
+    throw new Error("ORDER_NOT_ACCEPTED");
+  }
+
+  if (order.items.length === 0) {
+    throw new Error("ORDER_HAS_NO_ITEMS");
+  }
+
+  const subtotal = roundCurrency(
+    order.items.reduce((sum, item) => sum + item.totalPrice, 0),
+  );
+  const gst = 0;
+  const grandTotal = roundCurrency(order.totalAmount || subtotal + gst);
+  const billNumber = createBillNumber(order.orderNumber);
+
+  const bill = await prisma.bill.upsert({
+    where: {
+      orderId: order.id,
+    },
+    update: {
+      subtotal,
+      gst,
+      grandTotal,
+    },
+    create: {
+      orderId: order.id,
+      billNumber,
+      subtotal,
+      gst,
+      grandTotal,
+    },
+  });
+
+  const invoice = await generateInvoice({
+    invoiceNo: bill.billNumber,
+    customerName: order.store.storeName,
+    customerEmail: order.store.user.email,
+    customerAddress: buildStoreAddress(order.store),
+    orderDate: formatDisplayDate(order.createdAt),
+    paymentStatus: formatEnumLabel(
+      order.payment?.status ?? PaymentStatus.PENDING,
+    ),
+    items: order.items.map((item) => ({
+      name: item.medicine.medicineName,
+      price: item.unitPrice,
+      quantity: item.quantity,
+      total: item.totalPrice,
+    })),
+    subtotal: bill.subtotal,
+    gst: bill.gst,
+    grandTotal: bill.grandTotal,
+  });
+  const uploadedInvoice = await uploadInvoiceToS3(invoice);
+
+  return {
+    billId: bill.id,
+    billNumber: bill.billNumber,
+    fileName: invoice.fileName,
+    filePath: invoice.filePath,
+    s3: uploadedInvoice,
+    subtotal: bill.subtotal,
+    gst: bill.gst,
+    grandTotal: bill.grandTotal,
+  };
+};
 
 router.post<Record<string, never>, CreateAdminResponse, CreateAdminRequestBody>(
   "/create-admin",
@@ -710,11 +950,25 @@ router.get<EmptyParams, ShowStoreOrderResponse>(
     try {
       const orderItems = await findOrderItems({
         include: {
+          medicine: {
+            select: {
+              id: true,
+              medicineName: true,
+              company: true,
+              sellingPrice: true,
+            },
+          },
           order: {
             select: {
               id: true,
               orderNumber: true,
               storeId: true,
+              store: {
+                select: {
+                  id: true,
+                  storeName: true,
+                },
+              },
               totalAmount: true,
               status: true,
               createdAt: true,
@@ -779,14 +1033,65 @@ router.put<
         },
       });
 
-      sendSuccess(
-        res,
-        200,
-        "Order status updated successfully",
-        updatedOrder,
-      );
+      const invoice =
+        updatedOrder.status === OrderStatus.ACCEPTED
+          ? await generateInvoiceForAcceptedOrder(updatedOrder.id)
+          : undefined;
+
+      sendSuccess(res, 200, "Order status updated successfully", {
+        ...updatedOrder,
+        ...(invoice ? { invoice } : {}),
+      });
     } catch (error) {
       console.error("Update order status failed:", error);
+      sendError(res, 500, "Internal Server Error");
+    }
+  },
+);
+
+router.post<EmptyParams, GenerateInvoiceResponse, GenerateInvoiceRequestBody>(
+  "/generate-bill",
+  authMiddleware,
+  async (
+    req: Request<
+      EmptyParams,
+      GenerateInvoiceResponse,
+      GenerateInvoiceRequestBody
+    >,
+    res: Response<GenerateInvoiceResponse>,
+  ): Promise<void> => {
+    try {
+      const orderId = toRequiredString(req.body.orderId ?? req.body.id);
+
+      if (!orderId) {
+        sendError(res, 400, "Order id is mandatory");
+        return;
+      }
+
+      const invoice = await generateInvoiceForAcceptedOrder(orderId);
+
+      sendSuccess(res, 201, "Invoice generated successfully", invoice);
+    } catch (error) {
+      if (error instanceof Error && error.message === "ORDER_NOT_FOUND") {
+        sendError(res, 404, "Order not found");
+        return;
+      }
+
+      if (error instanceof Error && error.message === "ORDER_NOT_ACCEPTED") {
+        sendError(
+          res,
+          409,
+          "Invoice can be generated only after order is accepted",
+        );
+        return;
+      }
+
+      if (error instanceof Error && error.message === "ORDER_HAS_NO_ITEMS") {
+        sendError(res, 409, "Order has no items");
+        return;
+      }
+
+      console.error("Generate invoice failed:", error);
       sendError(res, 500, "Internal Server Error");
     }
   },

@@ -34,45 +34,29 @@ import {
   Sun,
   XCircle,
 } from "lucide-react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import {
+  ShowStoreOrder,
+  UpdateStatusOfOrder,
+  type ShowStoreOrderResponse,
+  type StoreOrderItemJoinResponse,
+  type StoreOrderStatus,
+  type UpdateOrderStatusParams,
+  type UpdateOrderStatusResponse,
+} from "../../services/admin-api";
 
 type Theme = "dark" | "light";
 type OrderStatus = "Pending" | "Accepted" | "Rejected";
 
 type OrderRecord = {
-  id: number;
+  id: string;
+  orderId: string;
   store: string;
   product: string;
-  quantity: string;
+  quantity: number;
   date: string;
   status: OrderStatus;
 };
-
-const orders: OrderRecord[] = [
-  {
-    id: 1,
-    store: "Sharma Medical Store",
-    product: "Paracetamol 500mg",
-    quantity: "200 units",
-    date: "2026-07-10",
-    status: "Pending",
-  },
-  {
-    id: 2,
-    store: "MedPlus Central",
-    product: "Vitamin D3 Softgel",
-    quantity: "120 units",
-    date: "2026-07-11",
-    status: "Accepted",
-  },
-  {
-    id: 3,
-    store: "City Care Pharmacy",
-    product: "Cough Syrup 100ml",
-    quantity: "80 units",
-    date: "2026-07-12",
-    status: "Rejected",
-  },
-];
 
 const numberFormatter = new Intl.NumberFormat("en-IN");
 
@@ -88,6 +72,30 @@ const getStatusClassName = (status: OrderStatus) => {
   return "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300";
 };
 
+const mapOrderStatus = (status: StoreOrderStatus): OrderStatus => {
+  if (status === "REJECTED" || status === "CANCELLED") {
+    return "Rejected";
+  }
+
+  if (status === "PENDING") {
+    return "Pending";
+  }
+
+  return "Accepted";
+};
+
+const mapOrderItemToRecord = (
+  orderItem: StoreOrderItemJoinResponse,
+): OrderRecord => ({
+  id: orderItem.id,
+  orderId: orderItem.order.id,
+  store: orderItem.order.store.storeName,
+  product: orderItem.medicine.medicineName,
+  quantity: orderItem.quantity,
+  date: orderItem.order.createdAt.slice(0, 10),
+  status: mapOrderStatus(orderItem.order.status),
+});
+
 export default function Page() {
   const [theme, setTheme] = useState<Theme>(() => {
     if (typeof window === "undefined") return "light";
@@ -96,6 +104,20 @@ export default function Page() {
 
   const isDark = theme === "dark";
 
+  const { data, isLoading, isError, refetch } =
+    useQuery<ShowStoreOrderResponse>({
+      queryKey: ["orderdetails"],
+      queryFn: () => ShowStoreOrder<ShowStoreOrderResponse>(),
+    });
+
+  const orders = useMemo<OrderRecord[]>(() => {
+    if (!data?.success) {
+      return [];
+    }
+
+    return data.data.map(mapOrderItemToRecord);
+  }, [data]);
+
   const summary = useMemo(
     () => ({
       accepted: orders.filter((order) => order.status === "Accepted").length,
@@ -103,8 +125,20 @@ export default function Page() {
       rejected: orders.filter((order) => order.status === "Rejected").length,
       total: orders.length,
     }),
-    [],
+    [orders],
   );
+
+  const statusMutation = useMutation<
+    UpdateOrderStatusResponse,
+    unknown,
+    UpdateOrderStatusParams
+  >({
+    mutationFn: (params) =>
+      UpdateStatusOfOrder<UpdateOrderStatusResponse>(params),
+    onSuccess: () => {
+      void refetch();
+    },
+  });
 
   const orderColumns: DataTableColumn<OrderRecord>[] = [
     {
@@ -131,6 +165,7 @@ export default function Page() {
       id: "quantity",
       header: "Quantity",
       accessor: "quantity",
+      cell: (order) => `${numberFormatter.format(order.quantity)} units`,
       sortable: true,
     },
     {
@@ -177,8 +212,32 @@ export default function Page() {
           <DropdownMenuContent align="end" className="w-44">
             <DropdownMenuLabel>Order actions</DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem>Accept order</DropdownMenuItem>
-            <DropdownMenuItem>Reject order</DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={
+                order.status === "Accepted" || statusMutation.isPending
+              }
+              onSelect={() =>
+                statusMutation.mutate({
+                  id: order.orderId,
+                  status: "ACCEPTED",
+                })
+              }
+            >
+              Accept order
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={
+                order.status === "Rejected" || statusMutation.isPending
+              }
+              onSelect={() =>
+                statusMutation.mutate({
+                  id: order.orderId,
+                  status: "REJECTED",
+                })
+              }
+            >
+              Reject order
+            </DropdownMenuItem>
             <DropdownMenuItem>View details</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -332,7 +391,13 @@ export default function Page() {
                 className="px-5 pb-5"
                 columns={orderColumns}
                 data={orders}
-                emptyMessage="No order requests found"
+                emptyMessage={
+                  isLoading
+                    ? "Loading order requests..."
+                    : isError
+                      ? "Could not load order requests"
+                      : "No order requests found"
+                }
                 getRowKey={(order) => order.id}
                 minWidth={760}
               />
