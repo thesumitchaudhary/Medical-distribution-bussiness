@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Dashboard from "../pages/Landing/dashboard";
+import AuthSessionSync from "./auth-session-sync";
 
 // this is for user side
 import UserDashboard from "../pages/user-side/user-dashboard";
@@ -19,6 +20,7 @@ const Allroute = () => {
   return (
     <>
       <BrowserRouter>
+        <AuthSessionSync />
         <Routes>
           <Route path="/" element={<Dashboard />} />
 

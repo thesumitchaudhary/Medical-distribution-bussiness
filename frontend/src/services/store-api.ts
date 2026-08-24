@@ -55,6 +55,10 @@ export type BuyMedicineParams = {
   totalPrice: number;
 };
 
+export type DownloadBillPdfParams = {
+  orderId: string;
+};
+
 export type BuyMedicineResponseData = {
   orderId: string;
   orderNumber: string;
@@ -226,10 +230,34 @@ export const getStoreOrders = async <
 >(): Promise<TResponse> =>
   getStoreApi<TResponse>("/show-order", "Fetch store orders failed:");
 
+export const downloadBillPdf = async ({
+  orderId,
+}: DownloadBillPdfParams): Promise<Blob> => {
+  try {
+    return await api.get<Blob>(
+      `/download-bill/${encodeURIComponent(orderId)}`,
+      {
+        responseType: "blob",
+      },
+    );
+  } catch (error) {
+    const response = axios.isAxiosError(error) ? error.response : undefined;
+
+    console.log("Download bill PDF failed:", {
+      message: error instanceof Error ? error.message : "Unknown error",
+      status: response?.status,
+      data: response?.data,
+      isNetworkError: !response,
+    });
+    throw error;
+  }
+};
+
 export const LogoutStore = logoutStore;
 export const GetCurrentStore = getCurrentStore;
 export const GetAvailableMedicine = getAvailableMedicine;
 export const BuyMedicine = buyMedicine;
+export const DownloadBillPdf = downloadBillPdf;
 export const GetStoreOrders = getStoreOrders;
 export const RegisterStore = registerStore;
 export const LoginStore = loginStore;

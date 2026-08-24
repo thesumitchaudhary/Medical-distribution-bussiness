@@ -1,13 +1,44 @@
 import express from "express";
 import type { CookieOptions, Request, Response } from "express";
+import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { Prisma as prisma } from "../libs/prisma.ts";
-import { UserRole, type OrderStatus } from "../generated/prisma/enums.ts";
+import {
+  UserRole,
+  type OrderStatus,
+  type PaymentStatus,
+} from "../generated/prisma/enums.ts";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { getJwtSecret } from "../config/jwt.ts";
 import authMiddleware from "../middleware/authMiddleware.ts";
 
 const router = express.Router();
+
+const S3_REGION =
+  process.env.S3_BUCKET_REGION ?? process.env.AWS_REGION ?? "ap-southeast-2";
+const S3_BUCKET_NAME = process.env.S3_BUCKET_NAME ?? "prakshal-file";
+const INVOICE_UPLOAD_PREFIX = "uploads/user-upload";
+
+const getRequiredEnv = (name: string): string => {
+  const value = process.env[name]?.trim();
+
+  if (!value) {
+    throw new Error(`${name} is missing`);
+  }
+
+  return value;
+};
+
+const s3Client = new S3Client({
+  region: S3_REGION,
+  credentials: {
+    accessKeyId: getRequiredEnv("ACCESS_KEY"),
+    secretAccessKey: getRequiredEnv("SECRET_ACCESS_KEY"),
+  },
+});
+
 
 type CreateStoreRequestBody = {
   storeName?: unknown;
@@ -76,6 +107,15 @@ type BasicResponse = {
 
 type EmptyParams = Record<string, never>;
 
+type DownloadBillParams = {
+  orderId: string;
+};
+
+type DownloadBillErrorResponse = {
+  success: false;
+  message: string;
+};
+
 type ApiListResponse<T> =
   | {
       success: true;
@@ -136,6 +176,19 @@ type ShowOrderItemResponse = {
   medicine: ShowOrderMedicineResponse;
 };
 
+type ShowOrderBillResponse = {
+  id: string;
+  billNumber: string;
+  subtotal: number;
+  gst: number;
+  grandTotal: number;
+  createdAt: string;
+};
+
+type ShowOrderPaymentResponse = {
+  status: PaymentStatus;
+} | null;
+
 type StoreOrderResponse = {
   id: string;
   orderNumber: string;
@@ -144,6 +197,8 @@ type StoreOrderResponse = {
   createdAt: string;
   updatedAt: string;
   items: ShowOrderItemResponse[];
+  bill: ShowOrderBillResponse | null;
+  payment: ShowOrderPaymentResponse;
 };
 
 type ShowOrderResponse = ApiResponse<StoreOrderResponse[]>;
@@ -163,7 +218,7 @@ const toRequiredNumber = (value: unknown): number | null => {
   const numericValue =
     typeof value === "number"
       ? value
-      : typeof value === "string" && value.trim().length > 0
+        : typeof value === "string" && value.trim().length > 0
         ? Number(value)
         : Number.NaN;
 
@@ -229,6 +284,73 @@ const createOrderNumber = (): string =>
 const areCurrencyValuesEqual = (firstValue: number, secondValue: number) =>
   Math.abs(firstValue - secondValue) <= 0.01;
 
+const sanitizeFileName = (value: string): string =>
+  value.replace(/[^a-zA-Z0-9_-]/g, "-");
+
+const createInvoiceS3Key = (fileName: string): string =>
+  `${INVOICE_UPLOAD_PREFIX}/${fileName}`;
+
+const createBillPdfFileName = (billNumber: string): string =>
+  `${sanitizeFileName(billNumber)}.pdf`;
+
+type S3BodyWithByteArray = {
+  transformToByteArray: () => Promise<Uint8Array>;
+};
+
+const hasTransformToByteArray = (
+  body: unknown,
+): body is S3BodyWithByteArray =>
+  typeof body === "object" &&
+  body !== null &&
+  "transformToByteArray" in body &&
+  typeof (body as { transformToByteArray?: unknown }).transformToByteArray ===
+    "function";
+
+const sendDownloadError = (
+  res: Response<DownloadBillErrorResponse>,
+  statusCode: number,
+  message: string,
+): void => {
+  res.status(statusCode).json({ success: false, message });
+};
+
+const streamS3ObjectBody = async (
+  body: unknown,
+  res: Response<DownloadBillErrorResponse>,
+): Promise<void> => {
+  if (body instanceof Readable) {
+    await pipeline(body, res);
+    return;
+  }
+
+  if (hasTransformToByteArray(body)) {
+    const bytes = await body.transformToByteArray();
+    res.end(Buffer.from(bytes));
+    return;
+  }
+
+  throw new Error("INVALID_S3_BODY");
+};
+
+const isMissingS3ObjectError = (error: unknown): boolean => {
+  if (typeof error !== "object" || error === null) {
+    return false;
+  }
+
+  const errorDetails = error as {
+    name?: unknown;
+    $metadata?: {
+      httpStatusCode?: unknown;
+    };
+  };
+
+  return (
+    errorDetails.name === "NoSuchKey" ||
+    errorDetails.name === "NotFound" ||
+    errorDetails.$metadata?.httpStatusCode === 404
+  );
+};
+
 const createStoreResponse = (user: {
   id: string;
   name: string;
@@ -275,6 +397,17 @@ const mapOrderToResponse = (order: {
     totalPrice: number;
     medicine: ShowOrderMedicineResponse;
   }[];
+  bill: {
+    id: string;
+    billNumber: string;
+    subtotal: number;
+    gst: number;
+    grandTotal: number;
+    createdAt: Date;
+  } | null;
+  payment: {
+    status: PaymentStatus;
+  } | null;
 }): StoreOrderResponse => ({
   id: order.id,
   orderNumber: order.orderNumber,
@@ -290,6 +423,17 @@ const mapOrderToResponse = (order: {
     totalPrice: item.totalPrice,
     medicine: item.medicine,
   })),
+  bill: order.bill
+    ? {
+        id: order.bill.id,
+        billNumber: order.bill.billNumber,
+        subtotal: order.bill.subtotal,
+        gst: order.bill.gst,
+        grandTotal: order.bill.grandTotal,
+        createdAt: order.bill.createdAt.toISOString(),
+      }
+    : null,
+  payment: order.payment,
 });
 
 router.get<Record<string, never>, string>(
@@ -759,6 +903,21 @@ router.get<EmptyParams, ShowOrderResponse>(
               },
             },
           },
+          bill: {
+            select: {
+              id: true,
+              billNumber: true,
+              subtotal: true,
+              gst: true,
+              grandTotal: true,
+              createdAt: true,
+            },
+          },
+          payment: {
+            select: {
+              status: true,
+            },
+          },
         },
         orderBy: {
           createdAt: "desc",
@@ -774,6 +933,87 @@ router.get<EmptyParams, ShowOrderResponse>(
     } catch (error) {
       console.log("Show Order Of medicine Failed", error);
       sendError(res, 500, "Internal Server Error");
+    }
+  },
+);
+
+router.get<DownloadBillParams, DownloadBillErrorResponse>(
+  "/download-bill/:orderId",
+  authMiddleware,
+  async (
+    req: Request<DownloadBillParams, DownloadBillErrorResponse>,
+    res: Response<DownloadBillErrorResponse>,
+  ): Promise<void> => {
+    try {
+      const userId = req.user?.id;
+      const orderId = toRequiredString(req.params.orderId);
+
+      if (!userId) {
+        sendDownloadError(res, 401, "Unauthorized");
+        return;
+      }
+
+      if (!orderId) {
+        sendDownloadError(res, 400, "Order id is mandatory");
+        return;
+      }
+
+      const bill = await prisma.bill.findFirst({
+        where: {
+          orderId,
+          order: {
+            store: {
+              userId,
+            },
+          },
+        },
+        select: {
+          billNumber: true,
+        },
+      });
+
+      if (!bill) {
+        sendDownloadError(res, 404, "Bill not found");
+        return;
+      }
+
+      const fileName = createBillPdfFileName(bill.billNumber);
+      const key = createInvoiceS3Key(fileName);
+      const s3Object = await s3Client.send(
+        new GetObjectCommand({
+          Bucket: S3_BUCKET_NAME,
+          Key: key,
+          ResponseContentDisposition: `attachment; filename="${fileName}"`,
+          ResponseContentType: "application/pdf",
+        }),
+      );
+
+      if (!s3Object.Body) {
+        sendDownloadError(res, 502, "Bill PDF could not be downloaded");
+        return;
+      }
+
+      res.setHeader("Content-Type", s3Object.ContentType ?? "application/pdf");
+      res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
+
+      if (typeof s3Object.ContentLength === "number") {
+        res.setHeader("Content-Length", s3Object.ContentLength.toString());
+      }
+
+      await streamS3ObjectBody(s3Object.Body, res);
+    } catch (error) {
+      if (res.headersSent) {
+        res.destroy(error instanceof Error ? error : undefined);
+        return;
+      }
+
+      if (isMissingS3ObjectError(error)) {
+        sendDownloadError(res, 404, "Bill PDF not found in storage");
+        return;
+      }
+
+      console.error("Download bill PDF failed:", error);
+      sendDownloadError(res, 500, "Internal Server Error");
     }
   },
 );

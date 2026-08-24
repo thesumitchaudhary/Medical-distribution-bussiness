@@ -27,10 +27,10 @@ import {
 import { useNavigate } from "react-router-dom";
 import { logoutStore } from "../services/store-api";
 import { useMutation } from "@tanstack/react-query";
-import { useSelector } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import Account from "@/components/account";
-import type { AuthRole } from "../features/auth/authSlice";
-import type { RootState } from "../store/store";
+import { logout, type AuthRole } from "../features/auth/authSlice";
+import type { AppDispatch, RootState } from "../store/store";
 
 const getInitials = (name: string) =>
   name
@@ -54,6 +54,7 @@ export function NavUser({
   const { isMobile } = useSidebar();
   const [isAccountOpen, setIsAccountOpen] = useState(false);
 
+  const dispatch = useDispatch<AppDispatch>();
   const navigate = useNavigate();
   const auth = useSelector((state: RootState) => state.auth);
 
@@ -76,6 +77,7 @@ export function NavUser({
   const logoutMutation = useMutation({
     mutationFn: logoutStore,
     onSuccess: () => {
+      dispatch(logout());
       navigate("/");
       console.log("logout successfully");
     },

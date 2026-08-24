@@ -17,13 +17,16 @@ import type { OrderItemFindManyArgs } from "../generated/prisma/models.ts";
 import { SendverificationCode } from "../helper/sendVerificationMail.ts";
 import authMiddleware from "../middleware/authMiddleware.ts";
 
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 const router = express.Router();
 
-const AWS_REGION = process.env.AWS_REGION ?? "ap-south-1";
+const S3_REGION =
+  process.env.S3_BUCKET_REGION ?? process.env.AWS_REGION ?? "ap-southeast-2";
 const S3_BUCKET_NAME = process.env.S3_BUCKET_NAME ?? "prakshal-file";
 const INVOICE_UPLOAD_PREFIX = "uploads/user-upload";
+const SIGNED_INVOICE_URL_EXPIRES_IN = 60 * 60;
 
 const getRequiredEnv = (name: string): string => {
   const value = process.env[name]?.trim();
@@ -36,7 +39,7 @@ const getRequiredEnv = (name: string): string => {
 };
 
 const s3Client = new S3Client({
-  region: AWS_REGION,
+  region: S3_REGION,
   credentials: {
     accessKeyId: getRequiredEnv("ACCESS_KEY"),
     secretAccessKey: getRequiredEnv("SECRET_ACCESS_KEY"),
@@ -403,9 +406,6 @@ const buildStoreAddress = (store: {
     store.gstNo ? `GST: ${store.gstNo}` : null,
   ].filter((line): line is string => Boolean(line));
 
-const encodeS3Key = (key: string): string =>
-  key.split("/").map(encodeURIComponent).join("/");
-
 const createInvoiceS3Key = (fileName: string): string =>
   `${INVOICE_UPLOAD_PREFIX}/${fileName}`;
 
@@ -424,12 +424,23 @@ const uploadInvoiceToS3 = async (
     }),
   );
 
+  const url = await getSignedUrl(
+    s3Client,
+    new GetObjectCommand({
+      Bucket: S3_BUCKET_NAME,
+      Key: key,
+      ResponseContentDisposition: `inline; filename="${invoice.fileName}"`,
+      ResponseContentType: "application/pdf",
+    }),
+    {
+      expiresIn: SIGNED_INVOICE_URL_EXPIRES_IN,
+    },
+  );
+
   return {
     bucket: S3_BUCKET_NAME,
     key,
-    url: `https://${S3_BUCKET_NAME}.s3.${AWS_REGION}.amazonaws.com/${encodeS3Key(
-      key,
-    )}`,
+    url,
   };
 };
 

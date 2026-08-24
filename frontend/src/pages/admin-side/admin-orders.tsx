@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AdminAppSidebar } from "@/components/admin-sidebar";
 import {
   Breadcrumb,
@@ -18,12 +18,23 @@ import {
 } from "@/components/ui/sidebar";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { Moon, PackageCheck, Sun } from "lucide-react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import {
+  generateBill,
+  ShowStoreOrder,
+  type GenerateBillParams,
+  type GenerateBillResponse,
+  type ShowStoreOrderResponse,
+  type StoreOrderItemJoinResponse,
+  type StoreOrderStatus,
+} from "../../services/admin-api";
 
 type Theme = "dark" | "light";
 type OrderStatus = "Pending" | "Accepted" | "Rejected";
 
 type OrderRecord = {
   id: string;
+  orderId: string;
   store: string;
   product: string;
   quantity: string;
@@ -31,32 +42,10 @@ type OrderRecord = {
   status: OrderStatus;
 };
 
-const orders: OrderRecord[] = [
-  {
-    id: "g2b3d4b3s4s3sd1fs24",
-    store: "Sharma Medical Store",
-    product: "Paracetamol 500mg",
-    quantity: "200 units",
-    date: "2026-07-10",
-    status: "Pending",
-  },
-  {
-    id: "a2f3g43q1z5k8l4",
-    store: "MedPlus Central",
-    product: "Vitamin D3 Softgel",
-    quantity: "120 units",
-    date: "2026-07-11",
-    status: "Accepted",
-  },
-  {
-    id: "b3s4s3s3g43q1",
-    store: "City Care Pharmacy",
-    product: "Cough Syrup 100ml",
-    quantity: "80 units",
-    date: "2026-07-12",
-    status: "Rejected",
-  },
-];
+const currencyFormatter = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+});
 
 const getStatusClassName = (status: OrderStatus) => {
   if (status === "Accepted") {
@@ -70,13 +59,102 @@ const getStatusClassName = (status: OrderStatus) => {
   return "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300";
 };
 
+const mapOrderStatus = (status: StoreOrderStatus): OrderStatus => {
+  if (status === "REJECTED" || status === "CANCELLED") {
+    return "Rejected";
+  }
+
+  if (status === "PENDING") {
+    return "Pending";
+  }
+
+  return "Accepted";
+};
+
+const mapAcceptedOrderItemsToRecords = (
+  orderItems: StoreOrderItemJoinResponse[],
+): OrderRecord[] => {
+  const recordsByOrder = new Map<
+    string,
+    OrderRecord & {
+      lineItems: string[];
+    }
+  >();
+
+  for (const orderItem of orderItems) {
+    const status = mapOrderStatus(orderItem.order.status);
+
+    if (status !== "Accepted") {
+      continue;
+    }
+
+    const existingRecord = recordsByOrder.get(orderItem.order.id);
+
+    if (existingRecord) {
+      existingRecord.lineItems.push(orderItem.medicine.medicineName);
+      existingRecord.product = existingRecord.lineItems.join(", ");
+      continue;
+    }
+
+    recordsByOrder.set(orderItem.order.id, {
+      id: orderItem.order.orderNumber,
+      orderId: orderItem.order.id,
+      store: orderItem.order.store.storeName,
+      product: orderItem.medicine.medicineName,
+      quantity: currencyFormatter.format(orderItem.order.totalAmount),
+      date: orderItem.order.createdAt.slice(0, 10),
+      status,
+      lineItems: [orderItem.medicine.medicineName],
+    });
+  }
+
+  return Array.from(recordsByOrder.values(), ({ lineItems, ...record }) => ({
+    ...record,
+  }));
+};
+
 export default function Page() {
   const [theme, setTheme] = useState<Theme>(() => {
     if (typeof window === "undefined") return "light";
     return localStorage.getItem("theme") === "dark" ? "dark" : "light";
   });
+  const [generatingOrderId, setGeneratingOrderId] = useState<string | null>(
+    null,
+  );
 
   const isDark = theme === "dark";
+
+  const billMutation = useMutation<
+    GenerateBillResponse,
+    unknown,
+    GenerateBillParams
+  >({
+    mutationFn: (params) => generateBill<GenerateBillResponse>(params),
+    onMutate: ({ orderId }) => {
+      setGeneratingOrderId(orderId);
+    },
+    onSuccess: (response) => {
+      if (response.success) {
+        window.open(response.data.s3.url, "_blank", "noopener,noreferrer");
+      }
+    },
+    onSettled: () => {
+      setGeneratingOrderId(null);
+    },
+  });
+
+  const { data, isLoading, isError } = useQuery<ShowStoreOrderResponse>({
+    queryKey: ["orderdetails"],
+    queryFn: () => ShowStoreOrder<ShowStoreOrderResponse>(),
+  });
+
+  const orders = useMemo<OrderRecord[]>(() => {
+    if (!data?.success) {
+      return [];
+    }
+
+    return mapAcceptedOrderItemsToRecords(data.data);
+  }, [data]);
 
   const orderColumns: DataTableColumn<OrderRecord>[] = [
     {
@@ -135,7 +213,26 @@ export default function Page() {
       header: "View Pdf",
       className: "text-center",
       headerClassName: "text-center",
-      cell: () => <Button>View PDF</Button>,
+      cell: (order) => {
+        const isGenerating = generatingOrderId === order.orderId;
+
+        return (
+          <Button
+            type="button"
+            disabled={
+              order.status !== "Accepted" ||
+              (billMutation.isPending && !isGenerating)
+            }
+            onClick={() =>
+              billMutation.mutate({
+                orderId: order.orderId,
+              })
+            }
+          >
+            {isGenerating ? "Generating..." : "View PDF"}
+          </Button>
+        );
+      },
     },
   ];
 
@@ -209,8 +306,14 @@ export default function Page() {
                 className="px-5 pb-5"
                 columns={orderColumns}
                 data={orders}
-                emptyMessage="No orders found"
-                getRowKey={(order) => order.id}
+                emptyMessage={
+                  isLoading
+                    ? "Loading accepted orders..."
+                    : isError
+                      ? "Could not load accepted orders"
+                      : "No accepted orders found"
+                }
+                getRowKey={(order) => order.orderId}
                 minWidth={760}
               />
             </section>

@@ -1,196 +1,213 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
+  // This is your Prisma schema file,
+  // learn more about it in the docs: https://pris.ly/d/prisma-schema
 
-// Get a free hosted Postgres database in seconds: `npx create-db`
+  // Get a free hosted Postgres database in seconds: `npx create-db`
 
-generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
-}
+  generator client {
+    provider = "prisma-client"
+    output   = "../src/generated/prisma"
+  }
 
-datasource db {
-  provider = "postgresql"
-}
+  datasource db {
+    provider = "postgresql"
+  }
 
-enum UserRole {
-  ADMIN
-  STORE_OWNER
-}
+  enum UserRole {
+    ADMIN
+    STORE_OWNER
+  }
 
-enum OrderStatus {
-  PENDING
-  ACCEPTED
-  REJECTED
-  PROCESSING
-  SHIPPED
-  DELIVERED
-  CANCELLED
-}
+  enum OrderStatus {
+    PENDING
+    ACCEPTED
+    REJECTED
+    PROCESSING
+    SHIPPED
+    DELIVERED
+    CANCELLED
+  }
 
-enum PaymentStatus {
-  PENDING
-  PAID
-  FAILED
-}
+  enum PaymentStatus {
+    PENDING
+    PAID
+    FAILED
+  }
 
-enum PaymentMethod {
-  CASH
-  UPI
-  CARD
-  BANK_TRANSFER
-}
+  enum PaymentMethod {
+    CASH
+    UPI
+    CARD
+    BANK_TRANSFER
+  }
 
-// USERS
+  // USERS
 
-model User {
-  id       String   @id @default(uuid()) @db.Uuid()
-  name     String
-  email    String   @unique
-  password String
-  role     UserRole @default(ADMIN)
+  model User {
+    id       String   @id @default(uuid()) @db.Uuid()
+    name     String
+    email    String   @unique
+    password String
+    role     UserRole @default(ADMIN)
 
-  emailOtp     String?
-  otpExpiresAt DateTime?
-  verified_at  DateTime
+    emailOtp     String?
+    otpExpiresAt DateTime?
+    verified_at  DateTime
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  admin     Admin?
-  store     Store?
-}
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+    admin     Admin?
+    store     Store?
+  }
 
-// ADMIN
+  // ADMIN
 
-model Admin {
+  model Admin {
+    id String @id @default(uuid()) @db.Uuid()
+
+    userId String @unique @db.Uuid()
+    user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    medicines Medicine[]
+  }
+
+  // STORE OWNER
+
+  model Store {
+    id String @id @default(uuid()) @db.Uuid()
+
+    userId String @unique @db.Uuid()
+    user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    storeName String  @db.VarChar(100)
+    gstNo     String? @db.VarChar(50)
+    address   String
+    city      String
+    state     String
+    pincode   String
+
+    orders Order[]
+  }
+
+  // MEDICINE STOCK
+
+  model Medicine {
+    id String @id @default(uuid()) @db.Uuid()
+
+    adminId String @db.Uuid()
+    admin   Admin  @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+    medicineName String @db.VarChar(150)
+    company      String
+    batchNo      String
+
+    mrp          Float
+    sellingPrice Float
+
+    stock Int
+
+    expiryDate DateTime
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    orderItems OrderItem[]
+  }
+
+  // ORDER
+
+  model Order {
+    id String @id @default(uuid()) @db.Uuid()
+
+    orderNumber String @unique
+
+    storeId String @db.Uuid()
+    store   Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+    totalAmount Float @default(0)
+
+    status OrderStatus @default(PENDING)
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    items OrderItem[]
+
+    bill Bill?
+
+    payment Payment?
+  }
+
+  // ORDER ITEMS
+
+  model OrderItem {
+    id String @id @default(uuid()) @db.Uuid()
+
+    orderId String @db.Uuid()
+    order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+    medicineId String   @db.Uuid()
+    medicine   Medicine @relation(fields: [medicineId], references: [id])
+
+    quantity Int
+
+    unitPrice Float
+
+    totalPrice Float
+  }
+
+  // BILL
+
+  model Bill {
+    id String @id @default(uuid()) @db.Uuid()
+
+    orderId String @unique @db.Uuid()
+    order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+    billNumber String @unique
+
+    subtotal Float
+
+    gst Float
+
+    grandTotal Float
+
+    createdAt DateTime @default(now())
+  }
+
+  // PAYMENT
+
+  model Payment {
+    id String @id @default(uuid()) @db.Uuid()
+
+    orderId String @unique @db.Uuid()
+    order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+    amount Float
+
+    paymentMethod PaymentMethod
+
+    status PaymentStatus @default(PENDING)
+
+    transactionId String?
+
+    paidAt DateTime?
+
+    createdAt DateTime @default(now())
+  }
+
+// Store Sales
+
+model StoreSale {
   id String @id @default(uuid()) @db.Uuid()
 
-  userId String @unique @db.Uuid()
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  medicines Medicine[]
-}
-
-// STORE OWNER
-
-model Store {
-  id String @id @default(uuid()) @db.Uuid()
-
-  userId String @unique @db.Uuid()
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  storeName String  @db.VarChar(100)
-  gstNo     String? @db.VarChar(50)
-  address   String
-  city      String
-  state     String
-  pincode   String
-
-  orders Order[]
-}
-
-// MEDICINE STOCK
-
-model Medicine {
-  id String @id @default(uuid()) @db.Uuid()
-
-  adminId String @db.Uuid()
-  admin   Admin  @relation(fields: [adminId], references: [id], onDelete: Cascade)
-
-  medicineName String @db.VarChar(150)
-  company      String
-  batchNo      String
-
-  mrp          Float
-  sellingPrice Float
-
-  stock Int
-
-  expiryDate DateTime
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  orderItems OrderItem[]
-}
-
-// ORDER
-
-model Order {
-  id String @id @default(uuid()) @db.Uuid()
-
-  orderNumber String @unique
+  saleNumber String @unique
 
   storeId String @db.Uuid()
-  store   Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
-  totalAmount Float @default(0)
-
-  status OrderStatus @default(PENDING)
+  totalAmount Float
 
   createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
 
-  items OrderItem[]
-
-  bill Bill?
-
-  payment Payment?
-}
-
-// ORDER ITEMS
-
-model OrderItem {
-  id String @id @default(uuid()) @db.Uuid()
-
-  orderId String @db.Uuid()
-  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
-
-  medicineId String   @db.Uuid()
-  medicine   Medicine @relation(fields: [medicineId], references: [id])
-
-  quantity Int
-
-  unitPrice Float
-
-  totalPrice Float
-}
-
-// BILL
-
-model Bill {
-  id String @id @default(uuid()) @db.Uuid()
-
-  orderId String @unique @db.Uuid()
-  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
-
-  billNumber String @unique
-
-  subtotal Float
-
-  gst Float
-
-  grandTotal Float
-
-  createdAt DateTime @default(now())
-}
-
-// PAYMENT
-
-model Payment {
-  id String @id @default(uuid()) @db.Uuid()
-
-  orderId String @unique @db.Uuid()
-  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
-
-  amount Float
-
-  paymentMethod PaymentMethod
-
-  status PaymentStatus @default(PENDING)
-
-  transactionId String?
-
-  paidAt DateTime?
-
-  createdAt DateTime @default(now())
+  items StoreSaleItem[]
 }
